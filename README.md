@@ -27,7 +27,7 @@ Backend, FastAPI üzerinden bağımsız geliştiriliyor ve veritabanı katmanın
 - Mobil uygulama arayüzü ve anı akışları geliştiriliyor.
 - FastAPI, JWT doğrulama ve PostgreSQL erişim altyapısı mevcut.
 - EMOTIC veri erişimi bekleniyor.
-- Tek fiziksel kürenin ESP32 + NFC + RGB LED entegrasyonu geliştirilecek.
+- Tek fiziksel kürenin ESP32 + NFC +  RGB LED entegrasyonu geliştirilecek.
 
 ## Geliştirme
 
