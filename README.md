@@ -1,0 +1,2 @@
+Projenin çoğunluğu istenilen duruma gelmiş bulunmaktadır. Donanım tarafında prototip bitmiş sadece proje bazında testler devam etmektedir. Duygu sınıflandırma modeli kısmında ise yüksek olasılıkla doğru tahmin eden bir model geliştirilmiş olup şu an da sadece utanç ve korku duygularında sınıf dengesizliğinden dolayı bir pürüzümüz bulunmaktadır. Bunun için de 2 adet veri setine izin maillerimizi gönderdik. İzin geldiği takdirde bu duygu durumları için modelimizi geliştirmeye devam ediyor olacağız.
+Artık raporlama kısmına geçmek için hocamızın onayını bekliyoruz.
