@@ -6,8 +6,9 @@ import type { ApiAni } from '../types/analiz';
 import type { GaleriAnisi } from '../types/galeri';
 import type { AniDuzenleme } from '../types/ani';
 import { aniDuzenlemesiniDogrula } from '../lib/aniDogrulama';
+import { yerelAniId } from './localMemoryService';
 export async function yollariImzala(kullaniciId:string,yollar:string[]) {
-  const guvenli = yollar.filter((yol) => yol.startsWith(`${kullaniciId}/`) && !yol.includes('..'));
+  const guvenli = yollar.filter((yol) => yol.startsWith(`${kullaniciId}/`) && !yol.includes('..') && !yerelAniId(yol.split('/')[1]));
   if (!guvenli.length) return new Map<string,string>();
   try {
     const {data} = await supabaseIstemcisiniAl().storage.from(FOTO_BUCKET).createSignedUrls(guvenli,600);

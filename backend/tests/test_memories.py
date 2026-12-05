@@ -53,7 +53,7 @@ class Bellek:
             analyzed_at=None,model_version=None,version=1)
         self.memories[mid] = SimpleNamespace(**fields)
         for i in reversed(range(images)):
-            self.images.append(SimpleNamespace(memory_id=mid,storage_path=f'{user_id}/{mid}/{i}.jpg',sort_order=i))
+            self.images.append(SimpleNamespace(id=uuid4(),memory_id=mid,storage_path=f'{user_id}/{mid}/{i}.jpg',sort_order=i))
         return self.memories[mid]
 
     async def aniyi_bul(self,db,user_id,memory_id):
@@ -96,7 +96,7 @@ class Bellek:
     async def fotograf_ve_ozeti_ekle(self,db,user_id,veri,ozet):
         if self.fail_images:
             raise SQLAlchemyError('DATABASE_SECRET_AND_SQL_MUST_NOT_LEAK')
-        self.images.extend(SimpleNamespace(memory_id=veri.id,storage_path=p,sort_order=i)
+        self.images.extend(SimpleNamespace(id=uuid4(),memory_id=veri.id,storage_path=p,sort_order=i)
                            for i,p in enumerate(veri.storage_paths))
         self.hashes[(user_id,veri.id)] = ozet
 
@@ -214,6 +214,7 @@ async def test_post_awaiting_nfc_coklu_fotograf_ve_idempotency(api):
                                        'final_emotion_source','analyzed_at','model_version'])
     assert body['title']=='Yeni anı'
     assert [p['storage_path'] for p in body['photos']]==veri['storage_paths']
+    assert len({UUID(p['id']) for p in body['photos']}) == len(veri['storage_paths'])
     replay=await api.client.post('/v1/memories',headers=api.headers,json=veri)
     assert replay.status_code==200 and replay.json()==body
     assert len(api.store.memories)==1 and len(api.store.images)==2

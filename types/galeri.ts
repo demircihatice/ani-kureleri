@@ -8,4 +8,4 @@ export interface GaleriAnisi {
   fotografYolu?: string;
   fotografSirasi?: number;
 }
-export interface GaleriSayfasi { anilar: GaleriAnisi[]; devamVar: boolean; toplam: number; buAy: number; fotografUyarisi: boolean; sonrakiBaslangic?: number }
+export interface GaleriSayfasi { anilar: GaleriAnisi[]; devamVar: boolean; toplam: number; buAy: number; fotografUyarisi: boolean; sonrakiBaslangic?: number; uzakGaleriYuklenemedi?: boolean }

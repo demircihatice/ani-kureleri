@@ -1,21 +1,39 @@
+import { Platform } from 'react-native';
 import { memoryApiEtkin } from '../constants/api';
 import { apiGalerisiniGetir } from './apiMemoryService';
 import { supabaseIstemcisiniAl } from '../lib/supabase';
 import { FOTO_BUCKET } from '../constants/ani';
 import { eskiDuyguKodu, type DuyguFiltresi } from '../constants/duyguSunumu';
 import type { GaleriSayfasi } from '../types/galeri';
+import { yerelGaleri } from './localMemoryService';
 export const GALERI_SAYFA_BOYUTU = 30;
 interface Satir { id: string; title: string; memory_date: string; image_url: string;
   spheres: { emotion_type: string } | null; memory_images: { storage_path: string; sort_order: number }[] }
-// Canlı eski şemaya uyarlama: ekranlar fiziksel küre modelini bilmez.
 export async function galeriyiGetir(kullaniciId: string, filtre: DuyguFiltresi, baslangic: number,
   sinyal: AbortSignal, sadeceOzet = false, tumFotograflar = false): Promise<GaleriSayfasi> {
   if (!kullaniciId || !Number.isInteger(baslangic) || baslangic < 0) throw new Error('Geçerli kullanıcı ve sayfa bilgisi gerekli.');
-  const istemci = supabaseIstemcisiniAl();
   const simdi = new Date();
   const ay = `${simdi.getFullYear()}-${String(simdi.getMonth() + 1).padStart(2, '0')}-01`;
   const gelecek = new Date(simdi.getFullYear(), simdi.getMonth() + 1, 1);
   const son = `${gelecek.getFullYear()}-${String(gelecek.getMonth() + 1).padStart(2, '0')}-01`;
+  const yerel = Platform.OS === 'android' ? await yerelGaleri(kullaniciId, filtre, ay, son) : null;
+  let uzak: GaleriSayfasi;
+  try {
+    uzak = await uzakGaleriyiGetir(kullaniciId, filtre, baslangic, sinyal, sadeceOzet, tumFotograflar, ay, son);
+  } catch (hata) {
+    if (sinyal.aborted || baslangic !== 0 || !yerel?.toplam) throw hata;
+    uzak = { anilar: [], toplam: 0, buAy: 0, devamVar: false, fotografUyarisi: false, uzakGaleriYuklenemedi: true };
+  }
+  if (!yerel) return uzak;
+  const yerelSayfa = baslangic === 0 && !sadeceOzet ? yerel.anilar : [];
+  return { ...uzak, toplam: uzak.toplam + yerel.toplam, buAy: uzak.buAy + yerel.buAy,
+    anilar: [...yerelSayfa, ...uzak.anilar], fotografUyarisi: uzak.fotografUyarisi || yerelSayfa.some(ani => !ani.kapak) };
+}
+
+// Canlı eski şemaya uyarlama: ekranlar fiziksel küre modelini bilmez.
+async function uzakGaleriyiGetir(kullaniciId: string, filtre: DuyguFiltresi, baslangic: number,
+  sinyal: AbortSignal, sadeceOzet: boolean, tumFotograflar: boolean, ay: string, son: string): Promise<GaleriSayfasi> {
+  const istemci = supabaseIstemcisiniAl();
   const [tum, buAy] = await Promise.all([
     istemci.from('memories').select('id', { count: 'exact', head: true }).eq('user_id', kullaniciId).abortSignal(sinyal),
     istemci.from('memories').select('id', { count: 'exact', head: true }).eq('user_id', kullaniciId)

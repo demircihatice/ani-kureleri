@@ -17,12 +17,17 @@ dependencies = [
 [project.optional-dependencies]
 test = ["pytest>=9,<10"]
 mat = ["scipy>=1.17,<2"]
+train = ["matplotlib>=3.10,<4"]
+photo = ["onnxruntime==1.32.0"]
 
 [project.scripts]
 ani-ml-audit = "ani_kureleri_ml.dataset_audit:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+ani_kureleri_ml = ["scene_review.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

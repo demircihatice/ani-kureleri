@@ -5,6 +5,11 @@ import { Platform } from 'react-native';
 import { EN_FAZLA_FOTOGRAF, EN_FAZLA_FOTOGRAF_BOYUTU } from '../constants/ani';
 import type { SecilenFotograf } from '../types/ani';
 
+export async function kisiKirpimiSec(): Promise<SecilenFotograf | null> {
+  const sonuc = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true });
+  return sonuc.canceled ? null : sonuc.assets[0];
+}
+
 export async function galeridenSec(kalan = EN_FAZLA_FOTOGRAF): Promise<SecilenFotograf[] | null> {
   if (!Number.isInteger(kalan) || kalan < 1 || kalan > EN_FAZLA_FOTOGRAF) throw new Error('Fotoğraf sınırı geçersiz.');
   // Sistem fotoğraf seçicisi yalnızca kullanıcının seçtiği fotoğrafları açar.

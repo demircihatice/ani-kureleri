@@ -4,7 +4,9 @@ import { aniBilgileriniGuncelle, aniDetayiniGetir } from './memoryService';
 import { eskiDuyguKodu } from '../constants/duyguSunumu';
 import type { AniDuzenleme } from '../types/ani';
 import { kureSetiniGetir } from './sphereService';
+import { yerelAniDetayi, yerelAniGuncelle, yerelAniId } from './localMemoryService';
 export async function galeriDetayiniGetir(kullaniciId: string, id: string, sinyal: AbortSignal) {
+  if (yerelAniId(id)) return yerelAniDetayi(kullaniciId, id);
   if (memoryApiEtkin()) {
     const {ani,imzalar} = await apiAniDetayiniGetir(kullaniciId,id,sinyal);
     return { ani:{id:ani.id,title:ani.title,description:ani.description,memory_date:ani.memory_date,sphere_id:ani.sphere_id,
@@ -19,6 +21,7 @@ export async function galeriDetayiniGetir(kullaniciId: string, id: string, sinya
 }
 
 export async function galeriBilgileriniGuncelle(kullaniciId:string,id:string,form:Omit<AniDuzenleme,'kureId'>,version?:number) {
+  if (yerelAniId(id)) return yerelAniGuncelle(kullaniciId, id, form);
   if (!memoryApiEtkin()) return aniBilgileriniGuncelle(kullaniciId,id,form);
   if (!version) throw new Error('Anıyı yenileyip tekrar dene.');
   const sonuc = await apiAniBilgileriniGuncelle(id,form,version);

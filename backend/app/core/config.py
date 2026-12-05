@@ -29,13 +29,16 @@ class Ayarlar(BaseSettings):
     analysis_simulation_enabled: bool = False
     db_check_enabled: bool = False
     alembic_baseline_confirmed: bool = False
+    ml_enabled: bool = False
+    ml_photo_detector: str | None = None
+    ml_checkpoint: str = str(Path(__file__).resolve().parents[3] / 'ml/artifacts/A22/best_model.pt')
 
     @model_validator(mode='before')
     @classmethod
     def bos_db_alanlari(cls, values):
         if isinstance(values, dict):
             values = dict(values)
-            for key in ('database_runtime_url', 'database_migration_url', 'database_ssl_ca_file'):
+            for key in ('database_runtime_url', 'database_migration_url', 'database_ssl_ca_file', 'ml_photo_detector'):
                 if values.get(key) == '':
                     values[key] = None
         return values

@@ -91,6 +91,39 @@ test('Production görünümünde simülasyon butonu görünmez', () => {
   assert.equal(button(h.mount('src/app/analiz', 'AnalizIcerigi', { kullaniciId: 'user-a', id }), 'Ana Küreyi Simüle Et'), undefined);
 });
 
+test('Fotoğraf onayı düşük güveni gösterir ve küreye yalnız kaydedilen seçimi iletir', async () => {
+  const calls = [];
+  const imageId = 'image-1';
+  const prediction = { emotion: 'joy', confidence: 0.45, model_version: 'A22' };
+  const base = uiOrtami();
+  const rn = { ...base.yukle('react-native'), Platform: { OS: 'android' } };
+  const h = uiOrtami({
+    'react-native': rn,
+    'services/apiClient': {
+      apiIstegi: async (path, options) => {
+        if (options.yontem !== 'POST') return { prediction, corrected_emotion: null };
+        calls.push([path, options.govde]);
+      },
+    },
+  });
+  const onaylananDuyguyuGonder = async command => calls.push(command);
+  const tree = h.mount('components/FotografDuyguOnayi', 'FotografDuyguOnayi', {
+    id: imageId, sira: 1, onaylananDuyguyuGonder,
+  });
+  button(tree, 'Kişiyi seç ve kırp').props.onPress();
+  await tick();
+  assert.match(metin(h.render()), /Tahmin belirsiz/);
+  assert.match(metin(h.render()), /Neşe/);
+  button(h.render(), 'Öfke').props.onPress();
+  assert.deepEqual(calls, []);
+  button(h.render(), 'Duyguyu onayla').props.onPress();
+  await tick();
+  assert.equal(calls[0][0], '/v1/images/image-1/prediction-feedback');
+  assert.equal(calls[0][1].emotion, 'anger');
+  assert.equal(calls[1], 'ANGER');
+  assert.match(metin(h.render()), /İlk tahmin:\s+Neşe/);
+});
+
 test('API kapalıyken yeni kayıt servisi Storage veya HTTP işlemi yapmaz', async () => {
   const h = uiOrtami();
   await assert.rejects(h.yukle('services/newMemoryService').analizIcinAniOlustur({}, () => {}), /backend bağlantısı/);

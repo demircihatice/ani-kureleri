@@ -28,14 +28,16 @@ export function DuyguDuzenleyici({ secili, sec, kaydet, bekliyor = false }:
   { secili: DuyguKodu | null; sec: (kod: DuyguKodu) => void; kaydet?: () => void; bekliyor?: boolean }) {
   return <View style={{ gap: 16 }}>
     <Text style={ORTAK.baslik}>Duyguyu Değiştir</Text>
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{DUYGU_SUNUMU.map((duygu) =>
-      <Pressable key={duygu.kod} accessibilityRole="radio" accessibilityLabel={duygu.ad}
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{DUYGU_SUNUMU.map((duygu) => {
+      const ad = 'secimAdi' in duygu ? duygu.secimAdi : duygu.ad;
+      return <Pressable key={duygu.kod} accessibilityRole="radio" accessibilityLabel={ad}
         accessibilityState={{ checked: secili === duygu.kod, disabled: bekliyor }} disabled={bekliyor} onPress={() => sec(duygu.kod)}
         style={{ width: '31%', flexGrow: 1, padding: 14, minHeight: 100, borderRadius: 20, alignItems: 'center', gap: 10,
           backgroundColor: duygu.zemin, borderWidth: 2, borderColor: secili === duygu.kod ? RENKLER.ana : 'transparent' }}>
         <Text style={{ color: duygu.renk, fontSize: 28 }}>{duygu.ikon}</Text>
-        <Text style={{ color: duygu.renk, fontSize: 13 }}>{duygu.ad}{secili === duygu.kod ? ' ✓' : ''}</Text>
-      </Pressable>)}</View>
+        <Text style={{ color: duygu.renk, fontSize: 13 }}>{ad}{secili === duygu.kod ? ' ✓' : ''}</Text>
+      </Pressable>;
+    })}</View>
     {!kaydet && <Text style={ORTAK.metin}>Duygu değişikliklerini kaydetme yakında kullanılabilecek.</Text>}
     <Dugme baslik="Değişikliği Kaydet" devreDisi={!kaydet || !secili} bekliyor={bekliyor} tiklaninca={() => kaydet?.()} />
   </View>;

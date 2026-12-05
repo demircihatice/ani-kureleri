@@ -1,6 +1,7 @@
 import { supabaseIstemcisiniAl } from '../lib/supabase';
 import { FOTO_BUCKET } from '../constants/ani';
 import type { GaleriAnisi } from '../types/galeri';
+import { yerelAniId, yerelAniSil } from './localMemoryService';
 
 export async function galeriFotograflariniSil(kullaniciId: string, fotograflar: GaleriAnisi[]) {
   if (!kullaniciId || !fotograflar.length || fotograflar.length > 1000) throw new Error('Silmek için 1–1000 fotoğraf seç.');
@@ -11,6 +12,13 @@ export async function galeriFotograflariniSil(kullaniciId: string, fotograflar: 
     }
     return { memory_id: f.id, storage_path: f.fotografYolu! };
   }).filter((f,i,tum) => tum.findIndex(d => d.storage_path === f.storage_path) === i);
+  const yerel = secim.filter(f => yerelAniId(f.memory_id));
+  const uzak = secim.filter(f => !yerelAniId(f.memory_id));
+  if (uzak.length) await uzakFotograflariSil(kullaniciId, uzak);
+  for (const f of yerel) await yerelAniSil(kullaniciId, f.memory_id, f.storage_path);
+}
+
+async function uzakFotograflariSil(kullaniciId: string, secim: { memory_id: string; storage_path: string }[]) {
   const istemci = supabaseIstemcisiniAl();
   async function oturumuDogrula() {
     const { data, error } = await istemci.auth.getSession();

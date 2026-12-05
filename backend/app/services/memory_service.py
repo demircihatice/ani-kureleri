@@ -32,7 +32,7 @@ async def _gorunum_verileri(db, user_id, anilar):
     gruplar = {a.id: [] for a in anilar}
     for f in fotograflar:
         if f.memory_id in gruplar and 0 <= f.sort_order <= 4 and storage_yolu_sahibine_ait(f.storage_path,user_id,f.memory_id):
-            gruplar[f.memory_id].append(MemoryPhoto(storage_path=f.storage_path,sort_order=f.sort_order))
+            gruplar[f.memory_id].append(MemoryPhoto(id=f.id,storage_path=f.storage_path,sort_order=f.sort_order))
     for a in anilar:
         gruplar[a.id].sort(key=lambda f:f.sort_order)
         if not gruplar[a.id] and storage_yolu_sahibine_ait(a.image_url,user_id,a.id):

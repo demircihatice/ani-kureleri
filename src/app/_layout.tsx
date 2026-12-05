@@ -1,7 +1,7 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ActivityIndicator, Text } from 'react-native';
+import { ActivityIndicator, Platform, Text } from 'react-native';
 import { OturumSaglayici, useOturum } from '../../hooks/useOturum';
 import { Sayfa } from '../../components/Sayfa';
 import { Dugme } from '../../components/Dugme';
@@ -39,16 +39,24 @@ function Ekranlar() {
         <Stack.Screen name="ani/[id]" />
         <Stack.Screen name="fotograf/[id]" />
         <Stack.Screen name="profil" />
+        <Stack.Protected guard={Platform.OS === 'android'}>
+          <Stack.Screen name="fotograf-analizi" />
+          <Stack.Screen name="edge-ai-test" />
+        </Stack.Protected>
       </Stack.Protected>
     </Stack>
   );
+}
+
+function OturumluEkranlar() {
+  return <OturumSaglayici><Ekranlar /></OturumSaglayici>;
 }
 
 export default function UygulamaDuzeni() {
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
-      <OturumSaglayici><Ekranlar /></OturumSaglayici>
+      <OturumluEkranlar />
     </SafeAreaProvider>
   );
 }

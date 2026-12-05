@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Image, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -38,6 +38,25 @@ export function FotografKaresi({ fotograf, ac, secimeBasla, secimModu = false, s
     </View>}
   </Pressable>;
 }
+export function KurePilGostergesi() {
+  const [level, setLevel] = useState<number | null>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    void import('../services/edgeSphere').then(({ observeSphereBattery }) => {
+      if (active) unsubscribe = observeSphereBattery(setLevel);
+    }).catch(() => {});
+    return () => { active = false; unsubscribe?.(); };
+  }, []);
+  const color = level === null ? '#626873' : level <= 10 ? '#B42318' : level <= 20 ? '#A34C08' : '#217347';
+  return <View accessible accessibilityLabel={level === null ? 'Küre pil bilgisi yok' : `Küre pili yüzde ${level}`}
+    style={s.pil}>
+    <Ionicons name="battery-half-outline" size={19} color={color} accessible={false} />
+    <Text style={[s.pilYazi, { color }]}>{level === null ? '--' : `%${level}`}</Text>
+  </View>;
+}
+
 export function FotografGaleriEkrani() {
   const { oturum } = useOturum();
   return <GaleriIcerigi key={oturum?.user.id ?? 'anon'} />;
@@ -92,7 +111,10 @@ function GaleriIcerigi() {
   return <SafeAreaView edges={['top', 'left', 'right']} testID="galeri-zemini" style={[s.sayfa, { backgroundColor: duygu?.zemin ?? '#FFFFFF' }]}>
     <StatusBar style={duygu?.renk === '#FFFFFF' ? 'light' : 'dark'} />
     <View style={[s.ust, duygu && { backgroundColor: duygu.zemin }]}>
-      <Text accessibilityRole="header" style={[ORTAK.baslik, { color: filtre === 'tumu' ? '#111111' : '#FFFFFF' }]}>Galeri</Text>
+      <View style={s.baslikSatiri}>
+        <Text accessibilityRole="header" style={[ORTAK.baslik, { color: filtre === 'tumu' ? '#111111' : '#FFFFFF' }]}>Galeri</Text>
+        <KurePilGostergesi />
+      </View>
       <View pointerEvents={siliyor ? 'none' : 'auto'}><DuyguFiltreleri secili={filtre} sec={(kod) => { sifirla(); secimiKapat(); sec(kod); }} /></View>
       {secimModu && <View style={s.secimCubugu}>
         <Pressable accessibilityRole="button" accessibilityLabel="Seçimden vazgeç" disabled={siliyor} onPress={secimiKapat} style={s.secimTusu}><Text style={ORTAK.etiket}>Vazgeç</Text></Pressable>
@@ -117,7 +139,7 @@ function GaleriIcerigi() {
       columnWrapperStyle={s.satir} contentContainerStyle={s.icerik}
       refreshing={yukleniyor && !veri} onRefresh={siliyor ? undefined : yenile} initialNumToRender={40}
       onEndReached={() => { if (veri?.devamVar && !yukleniyor) void dahaFazla(); }} onEndReachedThreshold={0.6}
-      ListHeaderComponent={hata ? <View style={s.bilgi}><Text accessibilityRole="alert" style={ORTAK.hata}>{hata}</Text>
+      ListHeaderComponent={hata || veri?.uzakGaleriYuklenemedi ? <View style={s.bilgi}><Text accessibilityRole="alert" style={ORTAK.hata}>{hata ?? 'Çevrimiçi anılar yüklenemedi.'}</Text>
         <Dugme baslik="Tekrar dene" ikincil bekliyor={yukleniyor} tiklaninca={yenile} /></View> : null}
       ListEmptyComponent={!yukleniyor && !hata && veri ? <View style={s.bilgi}>
         <Text style={ORTAK.metin}>{filtre === 'tumu' ? 'Fotoğrafların burada bir araya gelecek.'
@@ -142,6 +164,10 @@ function GaleriIcerigi() {
   </SafeAreaView>;
 }
 const s = StyleSheet.create({
+  baslikSatiri: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  pil: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4,
+    backgroundColor: '#FFFFFF', borderRadius: 12 },
+  pilYazi: { fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
   sayfa: { flex: 1, backgroundColor: RENKLER.zemin },
   secimCubugu: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#FFFFFF', borderRadius: 18, paddingHorizontal: 4 },
   secimTusu: { flex: 1, minWidth: 48, minHeight: 44, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },

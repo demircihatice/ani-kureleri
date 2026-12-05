@@ -10,6 +10,7 @@ export class ApiHatasi extends Error {
 type ApiSecenekleri = {
   yontem?: 'GET' | 'POST' | 'PATCH';
   govde?: unknown;
+  kisiKirpimi?: ArrayBuffer;
   sinyal?: AbortSignal;
 };
 
@@ -49,9 +50,12 @@ export async function apiIstegi<T>(yol: string, secenekler: ApiSecenekleri = {})
     const yanit = await fetch(adres, {
       method: yontem, headers: {
         Authorization: `Bearer ${session.access_token}`,
-        ...(secenekler.govde !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(secenekler.kisiKirpimi ? {
+          'Content-Type': 'image/jpeg',
+          'X-Input-Kind': 'person_crop',
+        } : secenekler.govde !== undefined ? { 'Content-Type': 'application/json' } : {}),
       },
-      body: secenekler.govde !== undefined ? JSON.stringify(secenekler.govde) : undefined,
+      body: secenekler.kisiKirpimi ?? (secenekler.govde !== undefined ? JSON.stringify(secenekler.govde) : undefined),
       signal: iptal.signal, redirect: 'error',
     });
     if (!yanit.ok) {

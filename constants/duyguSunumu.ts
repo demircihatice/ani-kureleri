@@ -7,7 +7,7 @@ export const DUYGU_SUNUMU = [
   { kod: 'sadness', ad: 'Üzüntü', ikon: '😢', zemin: '#1E88E5', renk: '#111111', modelSinifi: true },
   { kod: 'surprise', ad: 'Şaşkınlık', ikon: '😲', zemin: '#1A237E', renk: '#FFFFFF', modelSinifi: true },
   { kod: 'fear', ad: 'Korku', ikon: '😨', zemin: '#8E24AA', renk: '#FFFFFF', modelSinifi: true },
-  { kod: 'alexithymia', ad: 'Aleksitimi', ikon: '😶', zemin: '#111111', renk: '#FFFFFF', modelSinifi: false },
+  { kod: 'alexithymia', ad: 'Aleksitimi', secimAdi: 'Duygumu belirleyemiyorum', ikon: '😶', zemin: '#808080', renk: '#000000', modelSinifi: false },
 ] as const;
 export type DuyguKodu = (typeof DUYGU_SUNUMU)[number]['kod'];
 export type ModelDuyguKodu = Exclude<DuyguKodu, 'alexithymia'>;

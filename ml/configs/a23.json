@@ -1,0 +1,19 @@
+{
+  "seed": 42,
+  "batch_size": 16,
+  "num_workers": 0,
+  "learning_rate": 0.001,
+  "weight_decay": 0.0001,
+  "epochs": 20,
+  "image_size": 224,
+  "model_mode": "person_context",
+  "class_weighting": "inverse_sqrt",
+  "freeze_backbone": true,
+  "pretrained": true,
+  "effective_number_beta": 0.999,
+  "selection_metric": "val_macro_f1",
+  "experiment_name": "A23_person_context",
+  "patience": 5,
+  "min_delta": 0.0001,
+  "cpu_threads": 4
+}

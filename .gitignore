@@ -44,9 +44,18 @@ yarn-error.*
 /ios
 /android
 
+# Native and module build output
+**/build/
+**/.gradle/
+**/.cxx/
+*.apk
+*.aab
+
 # Python
 __pycache__/
 *.pyc
+**/__pycache__/
+**/.pytest_cache/
 backend/.venv/
 backend/.pytest_cache/
 backend/pytest-cache-files-*/
@@ -66,9 +75,22 @@ ml/artifacts/*
 *.pt
 *.pth
 *.ckpt
+*.onnx
+*.safetensors
 **/Annotations.mat
+*.mat
 /data/raw/
 /data/emotic/
+**/EMOTIC/
+**/EmoSet/
+**/EMOTIC_DATASET/
+**/emotic/
+**/emoset/
+**/Annotations/
+**/ade20k/
+**/emodb_small/
+**/framesdb/
+**/mscoco/
 checkpoints/
 runs/
 

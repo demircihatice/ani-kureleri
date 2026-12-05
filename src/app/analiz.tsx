@@ -9,6 +9,8 @@ import { ORTAK, RENKLER } from '../../constants/tema';
 import { simulasyonGorunur } from '../../constants/api';
 import { useOturum } from '../../hooks/useOturum';
 import { useAnaliz } from '../../hooks/useAnaliz';
+import { useApiAni } from '../../hooks/useApiAni';
+import { FotografDuyguOnayi } from '../../components/FotografDuyguOnayi';
 import { ANALIZ_METINLERI, kureyiSimuleEt } from '../../services/analysisService';
 export default function AnalizEkrani() {
   const { memoryId } = useLocalSearchParams<{memoryId:string}>();
@@ -18,6 +20,7 @@ export default function AnalizEkrani() {
 }
 export function AnalizIcerigi({kullaniciId,id}:{kullaniciId:string;id:string}) {
   const {veri,hata,yukleniyor,zamanDoldu,yenile} = useAnaliz(kullaniciId,id);
+  const {veri: aniDetayi} = useApiAni(kullaniciId,id);
   const [bekliyor,ayarla] = useState(false);
   const [tetikHatasi,hatayiAyarla] = useState<string|null>(null);
   const istek = useRef<AbortController|null>(null);
@@ -44,7 +47,9 @@ export function AnalizIcerigi({kullaniciId,id}:{kullaniciId:string;id:string}) {
     {yukleniyor && id && <ActivityIndicator accessibilityLabel="Analiz durumu alınıyor" color={RENKLER.ana} />}
     {hata && <Text accessibilityRole="alert" style={ORTAK.hata}>{hata}</Text>}
     {!id && <Text style={ORTAK.metin}>Anın kaydedilmedi. Yeni Anı ekranında API bağlantısı etkinleştirildikten sonra başlayabilirsin.</Text>}
-    {durum==='queued' && <Text style={ORTAK.metin}>Görüntü işleme modeli henüz bağlı değil. Anın sırada tutuluyor; bu aşamada otomatik sonuç üretilmeyecek.</Text>}
+    {durum==='queued' && <Text style={ORTAK.metin}>{aniDetayi?.ani.photos.some(foto => foto.id)
+      ? 'Fotoğrafı analiz etmek için aşağıdan ilgili kişiyi seçebilirsin.'
+      : 'Görüntü işleme modeli henüz bağlı değil. Anın sırada tutuluyor.'}</Text>}
     {durum==='awaiting_nfc' && <Text style={ORTAK.metin}>Anın kaydedildi. Gerçek Ana Küre bağlantısı henüz hazır değil.</Text>}
     {zamanDoldu && <Text style={ORTAK.metin}>Otomatik durum kontrolü durduruldu. İstersen daha sonra yenileyebilirsin.</Text>}
     <View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'center',gap:10}}>{DUYGU_SUNUMU.map((duygu) =>
@@ -52,6 +57,8 @@ export function AnalizIcerigi({kullaniciId,id}:{kullaniciId:string;id:string}) {
     {simulasyonGorunur() && durum==='awaiting_nfc' && <Dugme baslik="Ana Küreyi Simüle Et" ikincil bekliyor={bekliyor} tiklaninca={() => void simuleEt()} />}
     {tetikHatasi && <Text accessibilityRole="alert" style={ORTAK.hata}>{tetikHatasi}</Text>}
     {!!id && <Dugme baslik="Durumu yenile" ikincil tiklaninca={yenile} />}
+    {aniDetayi?.ani.photos.map((foto, index) => foto.id && <FotografDuyguOnayi key={foto.id}
+      id={foto.id} sira={index+1} fotograf={aniDetayi.imzalar.get(foto.storage_path) ?? undefined} />)}
     <Dugme baslik="Galeriye Dön" ikincil tiklaninca={() => router.replace('/galeri')} />
   </Sayfa>;
 }

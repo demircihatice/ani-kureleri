@@ -94,12 +94,6 @@ export function AuthFormu({ kayit = false }: { kayit?: boolean }) {
         <Dugme baslik={kayit ? 'Kayıt Ol' : 'Giriş Yap'} bekliyor={bekliyor} tiklaninca={() => void gonder()} />
       </View>
       {!bekliyor && <View style={stiller.altBaglantilar}>
-        <View style={stiller.hesapSatiri}>
-          <Text style={stiller.hesapSorusu}>{kayit ? 'Zaten hesabın var mı?' : 'Hesabın yok mu?'}</Text>
-          <Link href={kayit ? '/giris' : '/kayit'} replace style={stiller.baglanti}>
-            {kayit ? 'Giriş Yap' : 'Kayıt Ol'}
-          </Link>
-        </View>
         <Link href="/" replace style={stiller.geriBaglantisi} accessibilityLabel="Başlangıca dön">‹  Başlangıca dön</Link>
       </View>}
     </Sayfa>
@@ -115,10 +109,9 @@ const stiller = StyleSheet.create({
   etiket: { color: RENKLER.yazi, fontWeight: '600', fontSize: 14 },
   girdi: ORTAK.girdi,
   hata: { color: RENKLER.tehlike, fontSize: 14, lineHeight: 22 },
-  altBaglantilar: { alignItems: 'center', gap: 8 },
-  hesapSatiri: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 4 },
-  hesapSorusu: { color: RENKLER.ikincil, fontSize: 14 },
+  altBaglantilar: { alignItems: 'center', gap: 8, width: '100%' },
   baglanti: { color: RENKLER.anaKoyu, minHeight: 44, paddingVertical: 12, paddingHorizontal: 6, textAlign: 'center', fontSize: 15, fontWeight: '600' },
-  geriBaglantisi: { color: RENKLER.ikincil, backgroundColor: RENKLER.yumusak, borderRadius: 18, overflow: 'hidden',
-    minHeight: 44, paddingVertical: 12, paddingHorizontal: 18, textAlign: 'center', fontSize: 14 },
+  geriBaglantisi: { color: RENKLER.anaKoyu, backgroundColor: RENKLER.yuzey, borderWidth: 1, borderColor: RENKLER.kenar,
+    borderRadius: 16, overflow: 'hidden', width: '100%', minHeight: 50, paddingVertical: 14, paddingHorizontal: 18,
+    textAlign: 'center', fontSize: 15, fontWeight: '600' },
 });

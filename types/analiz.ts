@@ -11,5 +11,6 @@ export interface ApiAni {
   id: string; user_id: string; title: string; description: string | null; memory_date: string;
   created_at: string; sphere_id: string | null; analysis_status: AnalizDurumu; version: number;
   predicted_emotion: ApiDuygu | null; final_emotion: ApiDuygu | null;
-  photos: { storage_path: string; sort_order: number }[]; cover: { storage_path: string; sort_order: number } | null;
+  photos: { id?: string | null; storage_path: string; sort_order: number }[];
+  cover: { id?: string | null; storage_path: string; sort_order: number } | null;
 }

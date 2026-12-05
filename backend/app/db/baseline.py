@@ -5,7 +5,7 @@ from sqlalchemy import text
 from app.db.context import DbGuvenlikHatasi, uid_tanimini_dogrula
 
 TARIHSEL_TABLOLAR = {'profiles', 'sphere_sets', 'spheres', 'memories', 'memory_images'}
-UYGULAMA_TABLOLARI = TARIHSEL_TABLOLAR | {'emotion_categories', 'memory_feedback', 'memory_creation_requests', 'analysis_jobs'}
+UYGULAMA_TABLOLARI = TARIHSEL_TABLOLAR | {'emotion_categories', 'memory_feedback', 'memory_creation_requests', 'analysis_jobs', 'image_predictions', 'image_prediction_feedback'}
 
 
 def include_name(name, type_, parent_names):

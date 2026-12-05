@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EmoSet görüntü onayı</title>
+<style>
+  :root { font: 16px system-ui,sans-serif; color: #1b232f; background: #f5f7fa; }
+  body { margin: 0 auto; padding: 24px; max-width: 1480px; }
+  h1 { margin: 0 0 10px; }
+  p { max-width: 850px; }
+  nav { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  button,select { font: inherit; min-height: 36px; padding: 4px 9px; background: #fff;
+    border: 1px solid #8996a7; border-radius: 7px; color: #1b232f; cursor: pointer; }
+  button:focus-visible,select:focus-visible,a:focus-visible { outline: 3px solid #2762b2; outline-offset: 2px; }
+  button:disabled { cursor: default; opacity: .5; }
+  button[aria-pressed="true"] { background: #204d85; color: white; border-color: #204d85; }
+  #grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:12px; margin:16px 0; }
+  article { padding:10px; background:#fff; border:1px solid #cbd3de; border-radius:8px; }
+  img { display:block; width:100%; height:180px; object-fit:contain; background:#e9edf2; }
+  article p { margin:7px 0; font-size:.9rem; }
+  article div { display:flex; flex-wrap:wrap; gap:5px; }
+  article button { font-size:.85rem; }
+  #error { color:#8a2020; }
+  @media print { nav, article div { display:none; } article { break-inside:avoid; } }
+</style>
+<main>
+  <h1>EmoSet görüntü onayı</h1>
+  <p>Görüntüye tıklayarak özgün boyutunu aç. Uzaktaki küçük figürleri ve arka planı kontrol et. Görüntü odaktayken 1 İnsan yok, 2 İnsan var, 3 Belirsiz. Kararlar otomatik kaydedilir.</p>
+  <nav aria-label="Sınıf ve sayfa">
+    <label>Bölüm <select id="split"><option value="train">Train</option><option value="val">Validation</option></select></label>
+    <label>Duygu <select id="label"></select></label>
+    <label><input type="checkbox" id="pending"> Yalnız işaretlenmemiş</label>
+    <button id="prev">Önceki sayfa</button>
+    <button id="next">Sonraki sayfa</button>
+    <span id="page"></span>
+  </nav>
+  <p id="status" role="status"></p>
+  <p id="error" role="alert"></p>
+  <section id="grid" aria-label="Numaralı görüntüler"></section>
+</main>
+<script>
+  const el = id => document.getElementById(id);
+  const classes = ["amusement","awe","contentment","excitement","anger","disgust","fear","sadness"];
+  const choices = {accept:"İnsan yok", reject:"İnsan var", uncertain:"Belirsiz", clear:"Temizle"};
+  const pageSize = 24;
+  let state, page = 0, rows = [];
+  for (const label of classes) el("label").add(new Option(label, label));
+  function status() {
+    const split = el("split").value, label = el("label").value;
+    const total = split === "train" ? 256 : 64;
+    const approved = Object.values(state.counts).flatMap(Object.values).reduce((a,b) => a+b,0);
+    el("status").textContent = `${label} · Onay ${state.counts[split][label]}/${total}` +
+      ` · Toplam ${approved}/2560` +
+      (state.ready ? " · Pilot manifesti hazır" : "");
+  }
+  async function save(id, decision, card) {
+    el("error").textContent = "";
+    const buttons = Array.from(card.querySelectorAll("button"));
+    buttons.forEach(b => b.disabled = true);
+    try {
+      const response = await fetch("/decision", {method:"POST",
+        headers:{"X-Review-Token":state.token},
+        body:new URLSearchParams({id,decision})});
+      if (!response.ok) throw new Error("Karar kaydedilemedi. Tekrar dene.");
+      Object.assign(state, await response.json());
+      if (decision === "clear") delete state.decisions[id]; else state.decisions[id] = decision;
+      buttons.forEach(b => b.setAttribute("aria-pressed", String(state.decisions[id] === b.value)));
+      status();
+    } catch (error) { el("error").textContent = error.message; }
+    finally { buttons.forEach(b => b.disabled = false); }
+  }
+  function startReview() {
+    const split = el("split").value, label = el("label").value;
+    rows = state.items.filter(item => item.split === split && item.scene_label === label &&
+      (!el("pending").checked || !state.decisions[item.review_id]));
+    page = 0;
+    render();
+  }
+  function render() {
+    const pages = Math.max(1, Math.ceil(rows.length / pageSize));
+    el("prev").disabled = page === 0;
+    el("next").disabled = page + 1 >= pages;
+    el("page").textContent = `Sayfa ${page + 1}/${pages} · ${rows.length} aday`;
+    status();
+    el("grid").replaceChildren();
+    for (const [index, item] of rows.slice(page * pageSize, (page + 1) * pageSize).entries()) {
+      const id = item.review_id;
+      const card = document.createElement("article");
+      const link = document.createElement("a");
+      link.href = "/full/" + encodeURIComponent(id);
+      link.target = "_blank";
+      link.rel = "noopener";
+      const photo = document.createElement("img");
+      photo.src = "/thumb/" + encodeURIComponent(id);
+      photo.alt = "Özgün görüntüyü aç " + id;
+      photo.loading = "lazy";
+      link.append(photo);
+      const details = document.createElement("p");
+      details.textContent = `#${page * pageSize + index + 1} · ${id} · NanoDet kutusu ${item.person_boxes}` +
+        (item.metadata_hint ? " · İnsan özniteliği var" : "");
+      const controls = document.createElement("div");
+      for (const [key,text] of Object.entries(choices)) {
+        const button = document.createElement("button");
+        button.textContent = text;
+        button.value = key;
+        button.setAttribute("aria-pressed",String(state.decisions[id] === key));
+        button.onclick = () => save(id,key,card);
+        controls.append(button);
+      }
+      card.append(link,details,controls);
+      card.addEventListener("keydown", event => {
+        const choice = {"1":"accept","2":"reject","3":"uncertain"}[event.key];
+        if (!choice || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+        event.preventDefault();
+        controls.querySelector(`button[value="${choice}"]`).click();
+      });
+      el("grid").append(card);
+    }
+  }
+  el("split").onchange = el("label").onchange = el("pending").onchange = () => {
+    if (state) startReview();
+  };
+  el("prev").onclick = () => { page--; render(); };
+  el("next").onclick = () => { page++; render(); };
+  fetch("/state").then(response => {
+    if (!response.ok) throw new Error("Adaylar açılamadı.");
+    return response.json();
+  }).then(data => { state = data; startReview(); }).catch(error => el("error").textContent = error.message);
+</script>
+</html>

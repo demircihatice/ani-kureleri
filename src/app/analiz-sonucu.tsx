@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Sayfa } from '../../components/Sayfa';
 import { Dugme } from '../../components/Dugme';
 import { AnalizSonucu } from '../../components/AnalizSonucu';
+import { FotografDuyguOnayi } from '../../components/FotografDuyguOnayi';
 import { useOturum } from '../../hooks/useOturum';
 import { useApiAni } from '../../hooks/useApiAni';
 import { duyguSunumu } from '../../constants/duyguSunumu';
@@ -23,6 +24,8 @@ export default function SonucEkrani() {
           duyguDegistir={() => router.push({pathname:'/duygu-duzenle',params:{memoryId:id}})} />
         <Text style={ORTAK.metin}>İlk model tahmini: {duyguSunumu(ani.predicted_emotion?.code)?.ad ?? 'Belirtilmemiş'}. Duygu düzeltmeleri ilk tahmini değiştirmez.</Text>
       </> : <Text style={ORTAK.metin}>Henüz tamamlanmış bir analiz sonucu yok.</Text>}
+    {ani?.photos.map((foto, index) => foto.id && <FotografDuyguOnayi key={`${oturum?.user.id}:${foto.id}`}
+      id={foto.id} sira={index+1} fotograf={veri?.imzalar.get(foto.storage_path) ?? undefined} />)}
     <Dugme baslik="Analiz durumuna dön" ikincil tiklaninca={() => router.replace({pathname:'/analiz',params:{memoryId:id}})} />
   </Sayfa>;
 }

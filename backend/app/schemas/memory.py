@@ -118,6 +118,7 @@ class MemoryListQuery(BaseModel):
 
 
 class MemoryPhoto(BaseModel):
+    id: UUID | None = None
     storage_path: str
     sort_order: int
 

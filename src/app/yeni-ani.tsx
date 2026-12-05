@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Image, Pressable, Text, TextInput, View } from 'react-native';
-import { router } from 'expo-router';
+import { Alert, Image, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { Redirect, router } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { randomUUID } from 'expo-crypto';
 import { Sayfa } from '../../components/Sayfa';
@@ -16,6 +16,7 @@ import { memoryApiEtkin } from '../../constants/api';
 import { analizIcinAniOlustur, YeniAniHatasi, type YeniAniDenemesi } from '../../services/newMemoryService';
 export default function YeniAni() {
   const { oturum } = useOturum();
+  if (Platform.OS === 'android') return <Redirect href="/fotograf-analizi" />;
   const kullaniciId = oturum?.user.id ?? '';
   return <YeniAniFormu key={kullaniciId} kullaniciId={kullaniciId} />;
 }

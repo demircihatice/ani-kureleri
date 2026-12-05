@@ -104,11 +104,13 @@ test('Yoğunluk değişimi gerçek galeri hookunda tekrar veri istemez; fotoğra
   h.unmount();
 });
 
-test('Fallback sonucu siyah küre/etiket kullanır; model tahmini olarak Aleksitimi kabul edilmez', () => {
+test('Aleksitimi gri gösterilir ve model tahmini olarak kabul edilmez', () => {
   const h=uiOrtami();
   const tree=h.mount('components/AnalizSonucu','AnalizSonucu',{sonuc:{duygu:'alexithymia',baslik:'Test',tarih:'2026-10-17',kapak:null}});
   assert.match(metin(tree),/Aleksitimi/);
-  assert.ok(nodes(tree,n=>style(n.props.style).backgroundColor==='#111111').length>0);
+  assert.ok(nodes(tree,n=>style(n.props.style).backgroundColor==='#808080').length>0);
+  const editor=h.mount('components/ui/DuyguSecimi','DuyguDuzenleyici',{secili:'alexithymia',sec(){}});
+  assert.match(metin(editor),/Duygumu belirleyemiyorum/);
   const service=h.yukle('services/analysisService');
   const base={memory_id:'a',status:'completed',version:1,predicted_emotion:{code:'joy'},final_emotion:{code:'alexithymia'},predicted_confidence:0.2,model_version:'unit',analyzed_at:'2026-10-17',final_emotion_source:'fallback'};
   assert.equal(service.analizYanitiniDogrula(base,'a').final_emotion.code,'alexithymia');
