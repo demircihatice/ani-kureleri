@@ -8,7 +8,7 @@ export class ApiHatasi extends Error {
 }
 
 type ApiSecenekleri = {
-  yontem?: 'GET' | 'POST' | 'PATCH';
+  yontem?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   govde?: unknown;
   kisiKirpimi?: ArrayBuffer;
   sinyal?: AbortSignal;
@@ -43,7 +43,7 @@ export async function apiIstegi<T>(yol: string, secenekler: ApiSecenekleri = {})
   const userId = session.user.id;
   const iptal = new AbortController();
   const iptalEt = () => iptal.abort();
-  const zamanAsimi = setTimeout(iptalEt, 15000);
+  const zamanAsimi = setTimeout(iptalEt, yol === '/v1/support/feedback' ? 120000 : 15000);
   secenekler.sinyal?.addEventListener('abort', iptalEt, { once: true });
   if (secenekler.sinyal?.aborted) iptal.abort();
   try {
@@ -59,9 +59,14 @@ export async function apiIstegi<T>(yol: string, secenekler: ApiSecenekleri = {})
       signal: iptal.signal, redirect: 'error',
     });
     if (!yanit.ok) {
+      let sunucuMesaji: string | null = null;
+      try {
+        const govde = await yanit.clone().json() as { detail?: unknown };
+        if (typeof govde.detail === 'string' && govde.detail.length <= 240) sunucuMesaji = govde.detail;
+      } catch { /* Standart durum mesajına düş. */ }
       const mesaj = yanit.status === 401 ? 'Oturum geçersiz. Yeniden giriş yapın.' :
         yanit.status === 404 ? 'Kayıt bulunamadı.' : yanit.status === 409 ? 'Kayıt değişmiş veya aynı kimlik farklı içerikle kullanılmış.' :
-          yanit.status === 422 ? 'Gönderilen alanları kontrol edin.' : 'İstek tamamlanamadı. Tekrar deneyin.';
+          yanit.status === 422 ? 'Gönderilen alanları kontrol edin.' : sunucuMesaji ?? 'İstek tamamlanamadı. Tekrar deneyin.';
       throw new ApiHatasi(mesaj, yanit.status, yazma && yanit.status >= 500);
     }
     const veri: T = await yanit.json();

@@ -63,7 +63,7 @@ test('Giriş ve çıkış hataları yutulmaz; çıkış sadece yerel oturumu kap
       signOut: async (secenek) => { kapsam = secenek.scope; return { error: sorun }; },
     } }) },
   });
-  await assert.rejects(servis.girisYap({ eposta: 'a@b.com', sifre: 'sifre' }), (hata) => hata === sorun);
+  await assert.rejects(servis.girisYap({ eposta: 'a@example.invalid', sifre: 'sifre' }), (hata) => hata === sorun);
   await assert.rejects(servis.cikisYap(), (hata) => hata === sorun);
   assert.equal(kapsam, 'local');
 });

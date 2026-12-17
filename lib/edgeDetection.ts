@@ -12,10 +12,34 @@ function overlap(a: Box, b: Box) {
   return area([Math.max(a[0],b[0]),Math.max(a[1],b[1]),Math.min(a[2],b[2]),Math.min(a[3],b[3])]);
 }
 function iou(a: Box, b: Box) { return overlap(a,b) / (area(a) + area(b) - overlap(a,b)); }
+function centerInside(a: Box, b: Box) {
+  const x = (a[0]+a[2])/2, y = (a[1]+a[3])/2;
+  return x >= b[0] && x < b[2] && y >= b[1] && y < b[3];
+}
 function nms<T extends Person>(rows: T[], limit: number, threshold: number, box: (row: T) => Box) {
   const kept: T[] = [];
   for (const row of rows.sort((a,b) => b.score-a.score).slice(0,limit)) {
     if (kept.every(existing => !(iou(box(existing),box(row)) > threshold))) kept.push(row);
+  }
+  return kept;
+}
+
+// NanoDet can emit a full-person box and a tighter box for the same person
+// from different feature-map strides. IoU alone may stay below the normal
+// NMS threshold when their sizes differ. Only a strongly contained box is
+// removed; adjacent people retain their independent boxes.
+export function removeNestedPersonDuplicates(rows: Person[]) {
+  const kept: Person[] = [];
+  for (const row of [...rows].sort((a,b) => b.score-a.score)) {
+    const duplicate = kept.some(existing => {
+      const existingArea = area(existing.box), rowArea = area(row.box);
+      if (!(existingArea > 0 && rowArea > 0)) return false;
+      const container = existingArea >= rowArea ? existing.box : row.box;
+      const inner = existingArea >= rowArea ? row.box : existing.box;
+      return overlap(existing.box,row.box) / Math.min(existingArea,rowArea) >= .80
+        && centerInside(inner,container);
+    });
+    if (!duplicate) kept.push(row);
   }
   return kept;
 }
@@ -57,15 +81,13 @@ export async function detectPeople(image: Rgb, run: Run) {
     for (let i=0;i<4;i++) if (a.box[i] !== b.box[i]) return a.box[i]-b.box[i];
     return 0;
   };
-  const kept = nms(candidates.sort(coordinates), candidates.length, .60, row => row.box);
+  const kept = removeNestedPersonDuplicates(
+    nms(candidates.sort(coordinates), candidates.length, .60, row => row.box),
+  );
   if (kept.length > 32) throw new Error('En fazla 32 kişi analiz edilebilir.');
   return kept.sort((a,b) => a.box[0]-b.box[0] || a.box[1]-b.box[1] || b.score-a.score);
 }
 
-function centerInside(a: Box, b: Box) {
-  const x = (a[0]+a[2])/2, y = (a[1]+a[3])/2;
-  return x >= b[0] && x < b[2] && y >= b[1] && y < b[3];
-}
 function fits(face: Face, box: Box) {
   return centerInside(face.box,box)
     && face.points.every(([x,y]) => x >= box[0] && x < box[2] && y >= box[1] && y < box[3]);

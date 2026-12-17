@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useOturum } from '../hooks/useOturum';
 import { useGaleri } from '../hooks/useGaleri';
+import { useGalleryLight } from '../hooks/useGalleryLight';
 import { ORTAK, RENKLER } from '../constants/tema';
 import { duyguSunumu, type DuyguFiltresi } from '../constants/duyguSunumu';
 import { useGaleriYogunlugu } from '../hooks/useGaleriYogunlugu';
@@ -73,6 +74,7 @@ function GaleriIcerigi() {
   useEffect(() => { aktif.current = true; return () => { aktif.current = false; }; }, []);
   usePreventRemove(siliyor, () => Alert.alert('Fotoğraflar siliniyor', 'İşlem tamamlanana kadar bekle.'));
   const [filtre, sec] = useState<DuyguFiltresi>('tumu');
+  useGalleryLight(oturum ? filtre : 'tumu');
   const { sutun, pinch, listeRef, satirYuksekligi, panHandlers, sifirla, boyutDegisti, kaydirildi, capayiGeriYukle } = useGaleriYogunlugu();
   const duygu = duyguSunumu(filtre);
   const { veri, hata, yukleniyor, yenile, dahaFazla } = useGaleri(oturum?.user.id ?? '', filtre, false, true);

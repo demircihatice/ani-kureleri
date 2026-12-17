@@ -62,7 +62,6 @@ export function AuthFormu({ kayit = false }: { kayit?: boolean }) {
     <Sayfa ortala>
       <AnaKure />
       <Text style={stiller.marka}>Anı Küresi</Text>
-      <Text accessibilityRole="header" style={stiller.baslik}>{kayit ? 'Hesap Oluştur' : 'Hoş geldin'}</Text>
       <View style={stiller.form}>
         {kayit && <View style={stiller.alan}>
           <Text style={stiller.etiket}>Ad soyad</Text>

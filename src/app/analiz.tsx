@@ -9,8 +9,10 @@ import { ORTAK, RENKLER } from '../../constants/tema';
 import { simulasyonGorunur } from '../../constants/api';
 import { useOturum } from '../../hooks/useOturum';
 import { useAnaliz } from '../../hooks/useAnaliz';
+import { galleryLight } from '../../services/galleryLight';
 import { useApiAni } from '../../hooks/useApiAni';
 import { FotografDuyguOnayi } from '../../components/FotografDuyguOnayi';
+import { DuyguKarakteri } from '../../components/ui/DuyguKarakteri';
 import { ANALIZ_METINLERI, kureyiSimuleEt } from '../../services/analysisService';
 export default function AnalizEkrani() {
   const { memoryId } = useLocalSearchParams<{memoryId:string}>();
@@ -26,8 +28,9 @@ export function AnalizIcerigi({kullaniciId,id}:{kullaniciId:string;id:string}) {
   const istek = useRef<AbortController|null>(null);
   const etkin = useRef(false);
   useFocusEffect(useCallback(() => {
+    const release = galleryLight.hold();
     etkin.current=true;
-    return () => { etkin.current=false; istek.current?.abort(); };
+    return () => { release(); etkin.current=false; istek.current?.abort(); };
   },[]));
   useEffect(() => {
     if (veri?.status==='completed') router.replace({pathname:'/analiz-sonucu',params:{memoryId:id}});
@@ -53,7 +56,9 @@ export function AnalizIcerigi({kullaniciId,id}:{kullaniciId:string;id:string}) {
     {durum==='awaiting_nfc' && <Text style={ORTAK.metin}>Anın kaydedildi. Gerçek Ana Küre bağlantısı henüz hazır değil.</Text>}
     {zamanDoldu && <Text style={ORTAK.metin}>Otomatik durum kontrolü durduruldu. İstersen daha sonra yenileyebilirsin.</Text>}
     <View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'center',gap:10}}>{DUYGU_SUNUMU.map((duygu) =>
-      <Text key={duygu.kod} accessibilityLabel={duygu.ad} style={{color:duygu.renk,backgroundColor:duygu.zemin,borderRadius:20,padding:12,fontSize:23}}>{duygu.ikon}</Text>)}</View>
+      <View key={duygu.kod} accessibilityLabel={duygu.ad} style={{alignItems:'center',padding:8,borderRadius:20,backgroundColor:duygu.zemin}}>
+        <DuyguKarakteri kod={duygu.kod} boyut={38} />
+      </View>)}</View>
     {simulasyonGorunur() && durum==='awaiting_nfc' && <Dugme baslik="Ana Küreyi Simüle Et" ikincil bekliyor={bekliyor} tiklaninca={() => void simuleEt()} />}
     {tetikHatasi && <Text accessibilityRole="alert" style={ORTAK.hata}>{tetikHatasi}</Text>}
     {!!id && <Dugme baslik="Durumu yenile" ikincil tiklaninca={yenile} />}

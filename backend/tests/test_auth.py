@@ -141,3 +141,90 @@ async def test_rs256(duzen):
     jwk.update(kid='rsa-key', alg='RS256')
     duzen[2]['keys'] = [jwk]
     assert (await iste(duzen, token_uret(anahtar, kid='rsa-key', alg='RS256'))).status_code == 200
+
+async def test_support_signed_jwt_and_smtp_result(duzen, monkeypatch):
+    import smtplib
+    from app.api import support
+    client, key, _, verifier = duzen
+    app = create_app(Ayarlar(_env_file=None, supabase_url='https://test.supabase.co',
+        smtp_host='smtp.invalid', smtp_user='test', smtp_password='fixture',
+        support_from_email='from@example.invalid', support_to_email='to@example.invalid'))
+    app.state.jwt_dogrulayici = verifier
+    sent = []
+    class SMTP:
+        def __init__(self, host, port, timeout):
+            assert host == 'smtp.invalid' and port == 587
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def starttls(self, context): assert context.check_hostname
+        def login(self, user, password): assert user == 'test'
+        def send_message(self, msg):
+            sent.append(msg)
+            if len(sent) == 2:
+                raise smtplib.SMTPException('blocked')
+            return {}
+    monkeypatch.setattr(support.smtplib, 'SMTP', SMTP)
+    uid = str(uuid4())
+    auth = {'Authorization':'Bearer '+token_uret(key, {'sub':uid,'email':'reply@example.invalid',
+            'user_metadata':{'full_name':'Test Kullanıcısı'}})}
+    path = '/v1/support/feedback'
+    data = {'category':'Teknik sorun','message':'  Gönderim kontrolü  '}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='https://test') as c:
+        assert (await c.post(path,json=data)).status_code == 401
+        assert (await c.post(path,json={**data,'message':'    '},headers=auth)).status_code == 422
+        assert not sent
+        response = await c.post(path,json=data,headers=auth)
+        assert response.status_code == 200 and response.json() == {'sent':True}
+        assert sent[0]['To'] == 'to@example.invalid' and sent[0]['From'] == 'from@example.invalid'
+        assert 'Teknik sorun' in sent[0]['Subject']
+        body = sent[0].get_content()
+        assert all(v in body for v in ('Teknik sorun','Test Kullanıcısı','reply@example.invalid',uid,'Gönderim tarihi','Gönderim kontrolü'))
+        assert auth['Authorization'] not in body
+        assert (await c.post(path,json=data,headers=auth)).status_code == 503
+
+@pytest.mark.parametrize('status,payload,expected', [
+    (200, {'id':'accepted'}, 200), (200, {}, 503), (403, {'message':'private'}, 503),
+    (429, {}, 429), (500, {}, 503), (307, {}, 503)
+])
+async def test_resend_feedback(duzen, monkeypatch, status, payload, expected):
+    from app.api import support
+    _, key, _, verifier = duzen
+    app = create_app(Ayarlar(_env_file=None, supabase_url='https://test.supabase.co',
+        support_provider='resend', resend_api_key='fixture', support_from_email='onboarding@resend.dev',
+        support_to_email='support@example.invalid'))
+    app.state.jwt_dogrulayici = verifier
+    calls = []
+    def provider(request):
+        calls.append(request)
+        assert str(request.url) == 'https://api.resend.com/emails'
+        assert request.headers['authorization'] == 'Bearer fixture'
+        body = json.loads(request.content)
+        assert body['to'] == ['support@example.invalid']
+        assert body['from'] == 'onboarding@resend.dev'
+        assert 'Deneme' in body['text'] and 'Soru' in body['subject']
+        return httpx.Response(status, json=payload)
+    real = httpx.AsyncClient
+    async with real(transport=httpx.ASGITransport(app=app),base_url='https://test') as client:
+        monkeypatch.setattr(support.httpx,'AsyncClient',lambda **kw:real(transport=httpx.MockTransport(provider),**kw))
+        headers={'Authorization':'Bearer '+token_uret(key)}
+        path='/v1/support/feedback'
+        msg={'category':'Soru','message':'Deneme'}
+        assert (await client.post(path,json=msg)).status_code==401
+        assert (await client.post(path,headers=headers,json={**msg,'to':'other@example.invalid'})).status_code==422
+        r=await client.post(path,headers=headers,json=msg)
+        assert r.status_code==expected and len(calls)==1
+        assert (r.json().get('sent') is True)==(expected==200)
+        assert 'private' not in r.text and 'fixture' not in r.text
+
+
+async def test_support_limits(monkeypatch):
+    from app.api import support
+    from collections import deque
+    monkeypatch.setattr(support,'_gonderimler',deque())
+    for i in range(4):
+        for _ in range(3):
+            assert await support._izin_var_mi(str(i))
+        assert not await support._izin_var_mi(str(i))
+    assert not await support._izin_var_mi('new')
+    monkeypatch.setattr(support,'_gonderimler',deque([(time.monotonic()-700,'old')]*80))
+    assert not await support._izin_var_mi('new')

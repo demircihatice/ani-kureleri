@@ -105,3 +105,14 @@ export async function yerelAniSil(kullaniciId: string, id: string, yol?: string)
   if (dosya.exists) dosya.delete();
   await (await depo()).removeItem(hesapAnahtari(kullaniciId) + id);
 }
+
+/** Hesap silme sonrasında bu cihazda kalan yerel anı kayıtlarını temizler. */
+export async function yerelHesabiTemizle(kullaniciId: string) {
+  const onEk = hesapAnahtari(kullaniciId);
+  const saklama = await depo();
+  const anahtarlar = (await saklama.getAllKeys()).filter(key => key.startsWith(onEk));
+  if (anahtarlar.length) await saklama.multiRemove(anahtarlar);
+  const { Directory, Paths } = await import('expo-file-system');
+  const dizin = new Directory(Paths.document, 'yerel-anilar', kullaniciId);
+  if (dizin.exists) dizin.delete();
+}

@@ -63,6 +63,7 @@ class EdgeImageModule : Module() {
         }
       }
       require(verified(temporary, size, expected)) { "Model SHA-256 değeri uyuşmuyor: ${target.name}" }
+      target.delete()
       require(temporary.renameTo(target)) { "Model kaydedilemedi: ${target.name}" }
     } finally {
       temporary.delete()
@@ -149,6 +150,21 @@ class EdgeImageModule : Module() {
       require(target.name == "emotieff_b0_encoder.onnx" || target.name == "emotieff_seed42_head.onnx")
       if (!verified(target, size, expected)) {
         copyVerified(target, size, expected) { context.assets.open("edge-emotieff/${target.name}") }
+      }
+      target.absolutePath
+    }
+    AsyncFunction("installBundledModel") { name: String, size: Int, expected: String ->
+      require(name.matches(Regex("[A-Za-z0-9_.-]+"))) { "Geçersiz model adı." }
+      val target = File(context.filesDir, "edge-models-a32-2/$name").canonicalFile
+      require(target.parentFile?.canonicalPath == File(context.filesDir, "edge-models-a32-2").canonicalPath)
+      target.parentFile?.mkdirs()
+      if (!verified(target, size, expected)) {
+        val asset = if (name == "emotieff_b0_encoder.onnx" || name == "emotieff_seed42_head.onnx") {
+          "edge-emotieff/$name"
+        } else {
+          name
+        }
+        copyVerified(target, size, expected) { context.assets.open(asset) }
       }
       target.absolutePath
     }

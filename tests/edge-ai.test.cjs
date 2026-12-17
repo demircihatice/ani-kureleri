@@ -2,9 +2,9 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { uiOrtami, nodes, metin } = require('./ui-harness.cjs');
 const h = uiOrtami({}, { performance });
-const { analyzeEdge, decideScores, edgeFeedback } = h.yukle('lib/edgeAnalysis');
+const { analyzeEdge, decideScores, decideFusion, initialEmotion, edgeFeedback } = h.yukle('lib/edgeAnalysis');
 const { photoEmotionTarget, suggestedEmotions } = h.yukle('lib/edgePresentation');
-const { associateFaces } = h.yukle('lib/edgeDetection');
+const { associateFaces, removeNestedPersonDuplicates } = h.yukle('lib/edgeDetection');
 const { alignFace, classifierInput, resize, tensor } = h.yukle('lib/edgeImage');
 const image = { width: 416, height: 416, pixels: new Uint8Array(416*416*3) };
 
@@ -31,10 +31,21 @@ test('Photo suggestion uses person consensus, breaks a tie by score and uses the
 });
 
 function analysisUi(overrides = {}) {
+  class AnimatedValue {
+    constructor(value) { this.value = value; }
+    setValue(value) { this.value = value; }
+    stopAnimation() {}
+    interpolate() { return this; }
+  }
+  const animation = () => ({ start: callback => callback?.({ finished: true }), stop() {} });
   return uiOrtami({
     'react-native': {
       ...Object.fromEntries(['ActivityIndicator','Image','Pressable','ScrollView','Text','View'].map(key => [key,key])),
-      Platform: { OS: 'android' }, StyleSheet: { create: styles => styles },
+      Platform: { OS: 'android' }, StyleSheet: { create: styles => styles }, useWindowDimensions: () => ({ width: 390, height: 844 }),
+      Animated: { View: 'AnimatedView', Text: 'AnimatedText', Value: AnimatedValue, timing: animation, spring: animation,
+        sequence: () => animation(), parallel: () => animation(), delay: () => animation() },
+      Easing: { out: easing => easing, inOut: easing => easing, quad: value => value, cubic: value => value, back: () => value => value },
+      AccessibilityInfo: { isReduceMotionEnabled: async () => false, addEventListener: () => ({ remove() {} }) },
     },
     'expo-image-picker': {
       launchImageLibraryAsync: async () => ({ assets: [{ uri: 'file:///fixture.jpg', width: 800, height: 600 }] }),
@@ -47,7 +58,7 @@ function analysisUi(overrides = {}) {
 }
 
 function press(tree, label) {
-  const control = nodes(tree, node => node.type === 'Pressable' && metin(node).trim() === label).at(0);
+  const control = nodes(tree, node => node.type === 'Pressable' && (metin(node).trim() === label || node.props.accessibilityLabel === label)).at(0);
   assert.ok(control, label);
   assert.equal(Boolean(control.props.disabled), false, label);
   control.props.onPress();
@@ -115,11 +126,15 @@ test('Client without native analysis cannot choose a photo or see simulated resu
   ui.unmount();
 });
 
-test('Android UI saves confirmed group photos in both gallery views and opens the gallery', async () => {
+for (const scenario of ['group','uncertain','switch']) test(scenario==='switch' ? 'F19.1 separate suggestions and drafts per person, persist confirmed target only' : scenario==='uncertain' ? 'F19 uncertain suggestion needs explicit selection before storage and sphere' : 'Android UI saves confirmed group photos in both gallery views and opens the gallery', async () => {
   const commands = [], writes = [];
   const entries = new Map(), files = new Map();
-  const prediction = decideScores(Float32Array.from([0,0,5,0,0,0,0]), 'A22');
-  const result = { selectionRequired: true, targets: [
+  const uncertain = scenario !== 'group';
+  const prediction = uncertain ? decideFusion(Float32Array.of(0,0,8,0,0,0,0),Float32Array.of(8,0,0,0,0,0,0)) : decideScores(Float32Array.from([0,0,5,0,0,0,0]), 'A22');
+  const result = { selectionRequired: scenario !== 'uncertain', targets: scenario==='switch' ? [
+    {id:'person:2',personId:2,box:[0,0,50,50],prediction},
+    {id:'person:1',personId:1,box:[60,0,100,50],prediction:decideFusion(Float32Array.of(0,0,0,5,5.1,0,0),Float32Array.of(0,0,0,5,5.1,0,0))},
+  ] : uncertain ? [{id:'person:2', personId:2, prediction}] : [
     { id: 'person:1', personId: 1, prediction: decideScores(Float32Array.from([0,0,3,0,0,0,0]), 'A22') },
     { id: 'person:2', personId: 2, prediction },
     { id: 'scene', prediction: decideScores(Float32Array.from([0,0,0,0,0,0,8,0]), 'A31.3') },
@@ -165,13 +180,52 @@ test('Android UI saves confirmed group photos in both gallery views and opens th
   press(ui.mount('src/app/fotograf-analizi'), 'Fotoğraf seç');
   await settle();
   assert.match(metin(ui.render()), /Neşe/);
-  assert.doesNotMatch(metin(ui.render()), /Kimi değerlendirelim|Kişi 2|Tüm fotoğraf|Korku/);
-  press(ui.render(), 'Başka bir duygu seç');
-  press(ui.render(), '😨 Korku');
+  if (scenario!=='switch') assert.doesNotMatch(metin(ui.render()), /Kimi değerlendirelim|Kişi 2|Tüm fotoğraf|Korku/);
+  if (uncertain) {
+    assert.match(metin(ui.render()), /Tahmin belirsiz/);
+    assert.match(metin(ui.render()), /Önce bir duygu seç/);
+    assert.doesNotMatch(metin(ui.render()), /Duyguyu onayla/);
+    assert.deepEqual(commands,['analyzing']);
+    assert.equal(entries.size,0);
+    assert.equal(writes.filter(([dir])=>dir==='edge-feedback-a32-2').length,0);
+  }
+  assert.equal(writes.length,0);
+  assert.deepEqual(commands,['analyzing']);
+  if (uncertain) {
+    assert.match(metin(ui.render()), /Öfke/);
+    assert.match(metin(ui.render()), /Henüz emin değilim/);
+    const checked = label => nodes(ui.render(), n=>n.type==='Pressable' && n.props.accessibilityLabel===label)[0].props.accessibilityState.checked;
+    assert.equal(checked('Neşe'),false);
+    assert.equal(checked('Öfke'),false);
+    press(ui.render(), 'Öfke');
+    assert.equal(checked('Öfke'),true);
+    assert.match(metin(ui.render()), /Duyguyu onayla/);
+    if (scenario==='switch') {
+      press(ui.render(),'Soldan 2. kişi');
+      assert.match(metin(ui.render()),/Önce bir duygu seç/);
+      assert.match(metin(ui.render()),/Üzüntü/);
+      assert.match(metin(ui.render()),/Tiksinti/);
+      assert.doesNotMatch(metin(ui.render()),/Neşe/);
+      press(ui.render(),'Tiksinti');
+      press(ui.render(),'Soldan 1. kişi');
+      assert.equal(checked('Öfke'),true);
+      assert.match(metin(ui.render()),/Duyguyu onayla/);
+      assert.doesNotMatch(metin(ui.render()),/Tiksinti/);
+    }
+  }
+  assert.equal(writes.length,0);
+  assert.equal(entries.size,0);
+  assert.deepEqual(commands,['analyzing']);
+  press(ui.render(), 'Diğer duygular');
+  press(ui.render(), 'Korku');
   press(ui.render(), 'Duyguyu onayla');
   await settle();
-  assert.match(metin(ui.render()), /Duygun kaydedildi/);
+  const savedTree = ui.render();
+  assert.match(metin(savedTree), /Anın kaydedildi!/);
+  assert.match(metin(savedTree), /KORKU/);
+  assert.equal(nodes(savedTree, node => node.props?.testID === 'duygu-dusunce-balonu').length, 0);
   assert.deepEqual(commands, ['analyzing', 'fear']);
+  assert.equal(writes.filter(([dir])=>dir==='edge-feedback-a32-2').length,1);
   const feedback = writes.find(([directory]) => directory === 'edge-feedback-a32-2')[1];
   assert.equal(feedback.targetId, 'person:2');
   assert.equal(feedback.finalEmotion, 'fear');
@@ -296,4 +350,54 @@ test('Android A30.6 suppresses a repeated person and preserves independently obs
   assert.equal(group.people.length,2);
   assert.equal(group.faceCount,2);
   assert.ok(group.people.every(p=>p.faceStatus==='accepted'));
+});
+
+test('NanoDet nested duplicate suppression keeps adjacent people and the stronger box', () => {
+  const nested = removeNestedPersonDuplicates([
+    { box:[10,10,110,210], score:.84 },
+    { box:[22,24,98,196], score:.96 },
+  ]);
+  assert.equal(nested.length, 1);
+  assert.equal(nested[0].score, .96);
+  const adjacent = removeNestedPersonDuplicates([
+    { box:[0,0,80,160], score:.91 },
+    { box:[72,4,152,164], score:.90 },
+  ]);
+  assert.equal(adjacent.length, 2);
+});
+
+const joy19=Float32Array.of(0,0,8,0,0,0,0);
+test('F19 agreement retains ranking, preselection and confirmation',()=>{
+  const p=decideFusion(joy19,joy19);
+  assert.equal(initialEmotion(p),'joy');
+  assert.equal(p.decision.uncertain,false);
+  assert.equal(p.decision.userConfirmationRequired,true);
+  assert.equal(p.scoreUsage,'ranking_only');
+});
+test('F19 low score alone clears selection',()=>{
+  const a=Float32Array.of(0,0,1.5,0,0,0,0);
+  const p=decideFusion(a,a);
+  assert.deepEqual(Array.from(p.decision.reasons),['low_score']);
+  assert.equal(initialEmotion(p),undefined);
+});
+test('F19 close top two and flat neutral-like signals never infer alexithymia',()=>{
+  const a=Float32Array.of(6,0,6.01,0,0,0,0);
+  assert.ok(decideFusion(a,a).decision.reasons.includes('close_top_two'));
+  const p=decideFusion(new Float32Array(7),new Float32Array(7));
+  assert.ok(p.decision.reasons.includes('three_or_more_close'));
+  assert.equal(initialEmotion(p),undefined);
+  assert.ok(p.originalScores.every(s=>s.emotion!=='alexithymia'));
+});
+test('F19 conflicting top classes override confident preselection only',()=>{
+  const anger=Float32Array.of(8,0,0,0,0,0,0);
+  const p=decideFusion(joy19,anger);
+  assert.ok(Math.abs(p.topTwo[0].score-(.75*Math.exp(8)+.25)/(Math.exp(8)+6))<1e-7);
+  assert.deepEqual(Array.from(p.decision.reasons),['model_disagreement']);
+  assert.equal(initialEmotion(p),undefined);
+});
+test('F19 invalid and missing outputs are rejected on either side',()=>{
+  for(const a of [undefined,new Float32Array(6),new Float32Array(7).fill(NaN),new Float32Array(7).fill(Infinity)]){
+    assert.throws(()=>decideFusion(a,joy19));
+    assert.throws(()=>decideFusion(joy19,a));
+  }
 });

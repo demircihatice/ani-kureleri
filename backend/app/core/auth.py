@@ -73,7 +73,14 @@ class JwtDogrulayici:
             )
             if claims['role'] != 'authenticated':
                 raise jwt.InvalidTokenError()
-            return DogrulanmisKullanici(user_id=UUID(claims['sub']))
+            metadata = claims.get('user_metadata')
+            full_name = metadata.get('full_name') if isinstance(metadata, dict) else None
+            email = claims.get('email')
+            return DogrulanmisKullanici(
+                user_id=UUID(claims['sub']),
+                email=email if isinstance(email, str) and len(email) <= 320 else None,
+                full_name=full_name if isinstance(full_name, str) and len(full_name) <= 200 else None,
+            )
         except (jwt.PyJWTError, ValueError, TypeError, AttributeError, OverflowError):
             raise HTTPException(
                 401, 'Geçerli bir kullanıcı oturumu gerekli.',

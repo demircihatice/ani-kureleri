@@ -24,9 +24,9 @@ function uiOrtami(ozel = {}, globals = {}) {
     'react/jsx-runtime': { jsx: (type, props, key) => ({ type, props, key }), jsxs: (type, props, key) => ({ type, props, key }) },
     '@expo/vector-icons/Ionicons': 'Ionicons',
     'expo-status-bar': { StatusBar: 'StatusBar' },
-    'react-native': { ...primitives,
+    'react-native': { ...primitives, useColorScheme: () => 'light',
       useWindowDimensions: () => ({ width: 390, height: 844 }),
-      Animated: { View: 'AnimatedView', Value: class { constructor(value) { this.value = value; } setValue(v) { this.value = v; } stopAnimation() {} },
+      Animated: { View: 'AnimatedView', Text: 'AnimatedText', Value: class { constructor(value) { this.value = value; } setValue(v) { this.value = v; } stopAnimation() {} },
         timing: (value, options) => ({ start: callback => { value.value = options.toValue; callback?.({ finished: true }); } }) },
       PanResponder: { create: (handlers) => ({ panHandlers: handlers }) }, StyleSheet: { create: (s) => s }, Platform: { OS: 'web' }, Alert: { alert() {} }, AppState: { addEventListener: () => ({ remove() {} }) } },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView', SafeAreaProvider: 'SafeAreaProvider' },
@@ -41,6 +41,18 @@ function uiOrtami(ozel = {}, globals = {}) {
     'services/photoService': { galeridenSec: async () => [{ uri: 'file:///test.jpg', width: 10, height: 10 }] },
     'services/galleryDetailService': { galeriDetayiniGetir: async () => ({ duygu: 'joy', ani: { id: 'ani-a', title: 'Bir anı', memory_date: '2026-10-01', description: 'Hikâye', sphere_id: 'kure-a', fotograflar: [{ yol: 'a', url: null }] } }) },
     'services/memoryService': { aniBilgileriniGuncelle: async () => { throw new Error('Testte yazma yok'); } },
+    // UI tests do not load native Android modules. Keep the BLE service
+    // boundary deterministic while allowing screens to exercise their real
+    // connection-state rendering and cleanup behavior.
+    'services/edgeSphere': {
+      nativeSphere: () => null,
+      getSphereStatus: () => 'idle',
+      subscribeSphereStatus: listener => { listener('idle'); return () => {}; },
+      connectSphere: async () => {},
+      disconnectSphere: async () => {},
+      observeSphereBattery: () => () => {},
+      brightnessCommand: level => `brightness:${Math.max(0, Math.min(100, Math.round(level)))}`,
+    },
     ...ozel,
   };
   function yukle(ad) {
@@ -53,7 +65,12 @@ function uiOrtami(ozel = {}, globals = {}) {
     const kod = ts.transpileModule(fs.readFileSync(dosya, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
     vm.runInNewContext(kod, { module: modul, exports: modul.exports, AbortController, Date, Error, console, URL,
       process: { env: {} }, __DEV__: false, setTimeout, clearTimeout, ...globals,
-      require: (id) => id.startsWith('.') ? yukle(path.relative(process.cwd(), path.resolve(path.dirname(dosya), id))) : (id in dis ? dis[id] : require(id)),
+      require: (id) => {
+        // Metro statik görsellerini test ortamında gerçek asset yolu olarak temsil et.
+        // Böylece Image.source doğrulanırken native asset resolver'ına ihtiyaç kalmaz.
+        if (id.startsWith('.') && /\.(png|jpe?g|webp)$/i.test(id)) return path.resolve(path.dirname(dosya), id);
+        return id.startsWith('.') ? yukle(path.relative(process.cwd(), path.resolve(path.dirname(dosya), id))) : (id in dis ? dis[id] : require(id));
+      },
     }, { filename: dosya });
     return modul.exports;
   }

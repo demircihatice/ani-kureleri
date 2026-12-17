@@ -9,6 +9,7 @@ import pytest_asyncio
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.api.me import _kullanici_dosyalari, _silme_zincirini_dogrula
 from app.core.auth import JwtDogrulayici
 from app.core.config import Ayarlar
 from app.db.context import ROL_DENETIMI, runtime_rolunu_dogrula
@@ -64,6 +65,14 @@ async def test_runtime_superuser_bypass_owner_degil(canli):
     async with canli[0].engine.connect() as connection:
         kayit = (await connection.execute(ROL_DENETIMI)).mappings().one()
         runtime_rolunu_dogrula(kayit)
+
+
+async def test_hesap_silme_oncesi_salt_okunur_sema_storage_denetimi(canli):
+    manager, a, b = canli
+    async with manager.kullanici_oturumu(a) as session:
+        await _silme_zincirini_dogrula(session)
+        assert all(yol.startswith(f'{a.user_id}/') for yol in await _kullanici_dosyalari(session, a.user_id))
+        assert await _kullanici_dosyalari(session, b.user_id) == []
 
 
 @pytest.mark.parametrize('index', [1, 2])

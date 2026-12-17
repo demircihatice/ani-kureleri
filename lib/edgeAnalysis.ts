@@ -12,14 +12,23 @@ export const EDGE_CHOICES = DUYGU_SUNUMU.map(option => ({
   emotion:option.kod, label:'secimAdi' in option ? option.secimAdi : option.ad,
 }));
 type Model = 'A22' | 'A30.4' | 'A31.3';
-type Reason = 'low_score' | 'close_top_two' | 'three_or_more_close' | 'unmapped_scene_label';
+type Reason = 'low_score' | 'close_top_two' | 'three_or_more_close' | 'unmapped_scene_label' | 'model_disagreement';
 export type Thresholds = { minimumScore:number; closeGap:number };
 export const EDGE_THRESHOLDS = {
   person:{minimumScore:.60,closeGap:.10},scene:{minimumScore:.60,closeGap:.10},
 };
 
+function confidence<T extends {score:number}>(ranked:T[], {minimumScore, closeGap}:Thresholds) {
+  const nearTop=ranked.filter(item=>ranked[0].score-item.score<=closeGap+1e-12);
+  const reasons:Reason[]=[];
+  if(ranked[0].score<minimumScore) reasons.push('low_score');
+  if(nearTop.length===2) reasons.push('close_top_two');
+  if(nearTop.length>=3) reasons.push('three_or_more_close');
+  return {nearTop,reasons};
+}
+
 function probabilities(logits:Float32Array, classCount:number) {
-  if (logits.length !== classCount || !logits.every(Number.isFinite)) throw new Error('Model skor boyutları geçersiz.');
+  if (!logits || logits.length !== classCount || !logits.every(Number.isFinite)) throw new Error('Model skor boyutları geçersiz.');
   const peak = Math.max(...logits), weights=Array.from(logits,value=>Math.exp(value-peak));
   const sum=weights.reduce((a,b)=>a+b,0);
   return weights.map(weight=>weight/sum);
@@ -34,13 +43,10 @@ export function decideScores(logits:Float32Array, model:Model, thresholds?:Thres
   const ranked=[...originalScores].sort((a,b)=>b.score-a.score);
   const first=ranked[0], second=ranked[1];
   const scoreGap=first.score-second.score;
-  const nearTop=ranked.filter(item=>first.score-item.score<=closeGap+1e-12).map(item=>item.emotion);
+  const {nearTop:close,reasons}=confidence(ranked,{minimumScore,closeGap});
+  const nearTop=close.map(item=>item.emotion);
   const direct = (emotion:string):ModelDuyguKodu|null => analysisType==='person'||DIRECT.includes(emotion) ? emotion as ModelDuyguKodu : null;
   const directAppEmotion=direct(first.emotion);
-  const reasons:Reason[]=[];
-  if(first.score<minimumScore) reasons.push('low_score');
-  if(nearTop.length===2) reasons.push('close_top_two');
-  if(nearTop.length>=3) reasons.push('three_or_more_close');
   if(!directAppEmotion) reasons.push('unmapped_scene_label');
   return {
     analysisType,modelVersion:model,originalEmotion:first.emotion,originalScores,topTwo:[first,second],
@@ -54,15 +60,23 @@ export function decideScores(logits:Float32Array, model:Model, thresholds?:Thres
   };
 }
 
-function decideFusion(faceLogits:Float32Array, personLogits:Float32Array) {
+export function decideFusion(faceLogits:Float32Array, personLogits:Float32Array) {
   const face=probabilities(faceLogits,PEOPLE.length), person=probabilities(personLogits,PEOPLE.length);
   const originalScores=PEOPLE.map((emotion,i)=>({emotion,score:.75*face[i]+.25*person[i]}));
-  const topTwo=[...originalScores].sort((a,b)=>b.score-a.score).slice(0,2);
+  const ranked=[...originalScores].sort((a,b)=>b.score-a.score);
+  const topTwo=ranked.slice(0,2);
+  const thresholds={...EDGE_THRESHOLDS.person};
+  const {nearTop,reasons}=confidence(ranked,thresholds);
+  const faceTop=PEOPLE[face.indexOf(Math.max(...face))];
+  const personTop=PEOPLE[person.indexOf(Math.max(...person))];
+  if(faceTop!==personTop) reasons.push('model_disagreement');
   return {
     analysisType:'person' as const,modelVersion:'emotieff-seed42+a22' as const,scoreUsage:'ranking_only' as const,
     originalEmotion:topTwo[0].emotion,originalScores,topTwo,scoreGap:topTwo[0].score-topTwo[1].score,
     directAppEmotion:topTwo[0].emotion,fallbackUsed:false,
     decision:{userConfirmationRequired:true,manualOptions:EDGE_CHOICES,
+      uncertain:reasons.length>0,reasons,thresholds,faceTop,personTop,
+      nearTop:nearTop.map(item=>item.emotion),highlightManualChoice:reasons.length>0,
       suggestions:topTwo.map(({emotion,score})=>({
         sourceLabel:emotion,sourceScore:score,appEmotion:emotion,mapping:'direct' as const,
       }))},
@@ -70,6 +84,9 @@ function decideFusion(faceLogits:Float32Array, personLogits:Float32Array) {
 }
 
 export type Prediction = ReturnType<typeof decideScores> | ReturnType<typeof decideFusion>;
+export function initialEmotion(prediction:Prediction) {
+  return prediction.decision.uncertain ? undefined : rankedAppEmotions(prediction)[0];
+}
 type Target = {id:string; personId?:number; box?:Box; faceStatus?:string; prediction:Prediction};
 
 export function rankedAppEmotions(prediction:Prediction): ModelDuyguKodu[] {
@@ -140,6 +157,17 @@ export async function analyzeEdge(image:Rgb, run:Run, faceModelEnabled:boolean, 
   }
   if (!owned.people.length || (includeGroupScene && owned.people.length > 1)) {
     targets.push({id:'scene',prediction:decideScores(output(await run('scene',classifierInput(image,'scene'),[1,3,224,224]),8),'A31.3')});
+  }
+  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    console.debug('[EdgeAI] kişi eşleşmeleri', targets.filter(target => target.personId !== undefined).map(target => ({
+      id: target.id,
+      personId: target.personId,
+      box: target.box,
+      faceStatus: target.faceStatus,
+      emotion: target.prediction.originalEmotion,
+      score: target.prediction.topTwo[0]?.score,
+      model: target.prediction.modelVersion,
+    })));
   }
   return { schemaVersion:1, personCount:owned.people.length, faceCount:owned.faceCount,
     personDetection:owned.people.length ? 'detected' : 'none_detected', targets,

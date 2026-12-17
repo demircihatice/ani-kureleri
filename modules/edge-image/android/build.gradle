@@ -9,6 +9,7 @@ version = '1.0.0'
 android {
   namespace 'expo.modules.edgeimage'
   sourceSets.main.assets.srcDir file('../../../ml/artifacts/emotieff_transfer/mobile/assets')
+  sourceSets.main.assets.srcDir file('../../../ml/artifacts/A32.1')
   defaultConfig {
     versionCode 1
     versionName '1.0.0'

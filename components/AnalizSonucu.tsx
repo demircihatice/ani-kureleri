@@ -5,6 +5,7 @@ import { duyguSunumu } from '../constants/duyguSunumu';
 import { ORTAK } from '../constants/tema';
 import { AnaKure } from './ui/AnaKure';
 import { DuyguDuzenleyici } from './ui/DuyguSecimi';
+import { DuyguKarakteri } from './ui/DuyguKarakteri';
 import { Dugme } from './Dugme';
 // Yalnızca doğrulanmış gerçek sonuç sağlandığında gösterilecek; üretim rotasına bağlı değil.
 export function AnalizSonucu({ sonuc, duyguDegistir, galeriyeDon }:
@@ -16,7 +17,10 @@ export function AnalizSonucu({ sonuc, duyguDegistir, galeriyeDon }:
   const sunum = duyguSunumu(sonuc.duygu);
   return <View style={{ gap: 18 }}>
     <Text style={ORTAK.baslik}>{sonuc.duygu === 'alexithymia' ? 'Duygu netleşmedi' : 'Duygu Belirlendi'}</Text><AnaKure buyuk renk={sunum?.zemin} />
-    <Text style={ORTAK.baslik}>{sunum?.ikon} {sunum?.ad}</Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      {sunum && <DuyguKarakteri kod={sunum.kod} boyut={48} />}
+      <Text style={ORTAK.baslik}>{sunum?.ad}</Text>
+    </View>
     {sonuc.kapak && <Image source={{ uri: sonuc.kapak }} accessibilityLabel={sonuc.baslik} style={{ width: '100%', aspectRatio: 1, borderRadius: 24 }} />}
     <Text style={ORTAK.etiket}>{sonuc.baslik}</Text><Text style={ORTAK.metin}>{sonuc.tarih}</Text>
     {galeriyeDon ? <Dugme baslik="Galeriye Dön" tiklaninca={galeriyeDon} />

@@ -64,12 +64,24 @@ backend/build/
 
 # Bağımsız ML ortamı, veri ve ağırlıklar
 ml/.venv/
+ml/python313-embed/
+ml/python313-embed.zip
 ml/.pytest_cache/
 ml/*.egg-info/
 ml/src/*.egg-info/
 ml/build/
 ml/data/*
 !ml/data/.gitkeep
+!ml/data/hybrid_benchmark/
+!ml/data/hybrid_benchmark/README.md
+!ml/data/hybrid_benchmark/calibration/
+!ml/data/hybrid_benchmark/fusion_validation/
+!ml/data/hybrid_benchmark/holdout/
+ml/data/hybrid_benchmark/*/manifest.jsonl
+ml/data/hybrid_benchmark/*/*
+!ml/data/hybrid_benchmark/calibration/.gitkeep
+!ml/data/hybrid_benchmark/fusion_validation/.gitkeep
+!ml/data/hybrid_benchmark/holdout/.gitkeep
 ml/artifacts/*
 !ml/artifacts/.gitkeep
 *.pt
@@ -77,6 +89,9 @@ ml/artifacts/*
 *.ckpt
 *.onnx
 *.safetensors
+*.tflite
+*.gguf
+*.h5
 **/Annotations.mat
 *.mat
 /data/raw/
@@ -97,3 +112,31 @@ runs/
 # IDE
 .idea/
 .vs/
+
+# Local build and temporary files
+.ak-cxx-build/
+.expo-build-backup/
+.gradle-build/
+.gradle-local/
+*.idsig
+
+# Local deployment packages
+*.zip
+*.7z
+*.rar
+*.tar
+*.tar.gz
+/Render-Kurulum.md
+
+# Local previews and utilities
+/tools/
+
+# Private research data
+/ml/data/hybrid_benchmark/
+
+# Certificates and credentials
+*.crt
+*.cer
+*.pfx
+*.keystore
+*.log

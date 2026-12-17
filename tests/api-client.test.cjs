@@ -4,12 +4,12 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
 
-function yukle({ fetch, session, adres='http://127.0.0.1:8000', env='development' }) {
+function yukle({ fetch, session, adres='http://127.0.0.1:8000', env='development', timer=setTimeout }) {
   const kaynak=fs.readFileSync('services/apiClient.ts','utf8');
   const kod=ts.transpileModule(kaynak,{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText;
   const modul={exports:{}};
   vm.runInNewContext(kod,{
-    module:modul,exports:modul.exports,Error,TypeError,URL,AbortController,setTimeout,clearTimeout,
+    module:modul,exports:modul.exports,Error,TypeError,URL,AbortController,setTimeout:timer,clearTimeout,
     process:{env:{EXPO_PUBLIC_API_URL:adres,NODE_ENV:env}},fetch,
     require:(ad)=>{
       assert.equal(ad,'../lib/supabase');
@@ -76,4 +76,13 @@ test('Production HTTP reddedilir; telefon geliştirmesinde LAN adresi kullanıla
   await assert.rejects(guvensiz.apiIstegi('/v1/memories'));
   const yerel=yukle({adres:'http://192.168.1.5:8000',session:async()=>oturum(),fetch:async()=>({ok:true,json:async()=>({ok:true})})});
   assert.ok((await yerel.apiIstegi('/v1/memories')).ok);
+});
+
+test('Render uyanma süresi yalnız destek isteğine eklenir',async()=>{
+  const delays=[];
+  const {apiIstegi}=yukle({session:async()=>oturum(),timer:(fn,delay)=>{delays.push(delay);return setTimeout(fn,delay);},
+    fetch:async()=>({ok:true,json:async()=>({sent:true})})});
+  await apiIstegi('/v1/support/feedback',{yontem:'POST',govde:{category:'Soru',message:'Test'}});
+  await apiIstegi('/v1/me');
+  assert.deepEqual(delays,[120000,15000]);
 });

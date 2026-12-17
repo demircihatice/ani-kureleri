@@ -21,6 +21,7 @@ type NativeEdge = {
   modelSourceName(uri:string):Promise<string|null>;
   verifiedModelPath(uri:string,size:number,sha:string):Promise<string>;
   verifiedBundledFacePath?(uri:string,size:number,sha:string):Promise<string>;
+  installBundledModel?(name:string,size:number,sha:string):Promise<string>;
   installModel(source:string,destination:string,size:number,sha:string):Promise<void>;
 };
 
@@ -35,6 +36,7 @@ function modelRoot() { return new Directory(Paths.document,'edge-models-a32-2');
 const requiredModels: Key[] = ['nanodet', 'yunet_dynamic', 'a22', 'scene'];
 const libreFaceEnabled = !edgeFusionEnabled && edgeFaceEnabled;
 if (libreFaceEnabled) requiredModels.push('face_encoder', 'face_head');
+if (edgeFusionEnabled) requiredModels.push('emotieff_encoder', 'emotieff_head');
 
 export function localPhotoAnalysisAvailable() {
   return Boolean(requireOptionalNativeModule<NativeEdge>('EdgeImage'));
@@ -42,6 +44,23 @@ export function localPhotoAnalysisAvailable() {
 
 export function edgeModelsInstalled() {
   return requiredModels.every(key => new File(modelRoot(), MODELS[key][0]).exists);
+}
+
+/**
+ * Installs the models shipped in the APK into the app-private directory.
+ * This is intentionally separate from importEdgeModels(), which remains as a
+ * backwards-compatible recovery path for older development builds.
+ */
+export async function installBundledModels() {
+  const native = nativeEdge();
+  const directory = modelRoot();
+  directory.create({idempotent:true, intermediates:true});
+  if (!native.installBundledModel) throw new Error('Bu Android derlemesi gömülü model kurulumunu desteklemiyor.');
+  for (const key of requiredModels) {
+    const [name,size,sha] = MODELS[key];
+    await native.installBundledModel(name,size,sha);
+  }
+  return requiredModels.length;
 }
 
 export async function importEdgeModels() {

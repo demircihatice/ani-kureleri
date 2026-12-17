@@ -5,6 +5,95 @@ const { uiOrtami, nodes, metin } = require('./ui-harness.cjs');
 const bekle = () => new Promise((r) => setImmediate(r));
 const dugme = (tree, ad) => nodes(tree, (n) => n.props?.accessibilityLabel === ad)[0];
 
+test('Hesap silme karakterleri küçük ve geniş ekranlarda önizleme ölçülerini korur', () => {
+  for (const width of [280, 320, 390, 720]) {
+    const h = uiOrtami();
+    h.yukle('react-native').useWindowDimensions = () => ({width, height: 640});
+    const tree = h.mount('components/HesapSilmeOnayi', 'HesapSilmeOnayi', {koyu: width === 280});
+    const [row] = nodes(tree, n => n.props?.importantForAccessibility === 'no-hide-descendants');
+    assert.equal(row.props.style.gap, 3);
+    const offsets = nodes(row, n => typeof n.props?.style?.marginTop === 'number').map(n => n.props.style.marginTop);
+    assert.deepEqual(offsets, [0, 8, 14, 17, 17, 14, 8, 0]);
+    const sizes = nodes(row, n => n.props?.accessibilityRole === 'image').map(n => n.props.style[1].width);
+    const available = Math.min(396, width - 40) - 40;
+    assert.deepEqual(sizes, Array(8).fill((available - 21) / 8));
+    const [header] = nodes(tree, n => n.props?.accessibilityRole === 'header');
+    assert.equal(header.props.style[2]?.color, width === 280 ? '#FFFFFF' : undefined);
+  }
+});
+
+test('Hesap silme: karakterli iki aşamalı onay, iptal, hata, çift gönderim ve çıkış', async () => {
+  const events = [];
+  let finish;
+  let cleanupFails = true;
+  const sphere = {};
+  const h = uiOrtami({
+    'services/apiClient': { apiIstegi: (path, opts) => {
+      events.push([path, opts.yontem, opts.govde.confirmation]);
+      return new Promise((resolve, reject) => { finish = {resolve, reject}; });
+    } },
+    'services/edgeSphere': {
+      nativeSphere: () => sphere,
+      getSphereStatus: () => 'connected',
+      subscribeSphereStatus: () => () => {},
+      disconnectSphere: async s => { assert.equal(s, sphere); events.push('BLE'); },
+    },
+    'services/localMemoryService': { yerelHesabiTemizle: async id => {
+      events.push(['temizlik', id]);
+      if (cleanupFails) throw new Error('Disk');
+    } },
+    'services/authService': { cikisYap: async () => { events.push('çıkış'); } },
+  });
+  h.mount('src/app/profil');
+  const tree = () => h.render();
+  const button = label => dugme(tree(), label) ?? nodes(tree(), n => n.type === 'Pressable' && metin(n).includes(label))[0];
+  const press = label => button(label).props.onPress();
+  const request = ['/v1/me', 'DELETE', 'HESABIMI SİL'];
+  press('Gizlilik ve Güvenlik');
+  const details = nodes(tree(), n => n.props?.accessibilityLabel === 'Uygulama izinlerini yönet');
+  assert.equal(details.length, 1);
+  const [actions] = nodes(tree(), n => n.type === 'View' && n.props.style?.gap === 12 &&
+    nodes(n, child => child.props?.accessibilityLabel === 'Çıkış Yap').length === 1);
+  assert.deepEqual(nodes(actions, n => n.type === 'Pressable').map(n => n.props.accessibilityLabel),
+    ['Çıkış Yap', 'Hesabımı Sil']);
+  assert.equal(nodes(tree(), n => n.type === 'Pressable' && /^hesabımı sil$/i.test(n.props.accessibilityLabel ?? '')).length, 1);
+  assert.equal(nodes(actions, n => n.props?.name === 'trash-outline').length, 1);
+  press('Hesabımı Sil');
+  assert.match(metin(tree()), /Hesabına veda etmek istediğine emin misin/);
+  assert.equal(nodes(tree(), n => n.type === 'TextInput').length, 0);
+  assert.deepEqual(nodes(tree(), n => n.type === 'Image' && n.props.accessibilityLabel?.endsWith('3D karakteri'))
+    .map(n => n.props.accessibilityLabel), ['Öfke', 'Korku', 'Utanç', 'Üzüntü', 'Neşe', 'Şaşkınlık', 'Tiksinti', 'Aleksitimi']
+    .map(ad => `${ad} 3D karakteri`));
+  press('Vazgeç');
+  assert.equal(button('Evet, hesabımı sil'), undefined);
+  press('Hesabımı Sil'); press('Evet, hesabımı sil');
+  assert.match(metin(tree()), /silmek üzeresiniz/);
+  assert.equal(events.length, 0);
+  press('İptal');
+  assert.equal(button('Silmeyi onayla'), undefined);
+  press('Hesabımı Sil'); press('Evet, hesabımı sil');
+  const confirm = button('Silmeyi onayla').props.onPress;
+  confirm(); confirm();
+  assert.deepEqual(events, [request]);
+  assert.equal(button('Silmeyi onayla').props.accessibilityState.busy, true);
+  assert.equal(button('İptal').props.disabled, true);
+  finish.reject(new Error('Hesap silme şu anda kullanılamıyor.'));
+  await bekle();
+  assert.match(metin(tree()), /Hesap silme şu anda kullanılamıyor/);
+  assert.ok(button('Silmeyi onayla'));
+  assert.deepEqual(h.yollar, []);
+  press('Silmeyi onayla'); finish.resolve({deleted: true});
+  await bekle();
+  assert.ok(button('Temizliği tamamla'));
+  assert.match(metin(tree()), /temizlik veya çıkış tamamlanamadı/);
+  cleanupFails = false;
+  press('Temizliği tamamla');
+  await bekle();
+  assert.deepEqual(events, [request, request, 'BLE', ['temizlik', 'user-a'], 'BLE', ['temizlik', 'user-a'], 'çıkış']);
+  assert.deepEqual(h.yollar, ['/giris']);
+  assert.equal(button('Temizliği tamamla'), undefined);
+});
+
 test('Yedi aktif duygu filtrede görünür; eski kategori gösterilmez ve seçim erişilebilirdir', () => {
   const h = uiOrtami(), secimler = [];
   const tree = h.mount('components/ui/DuyguSecimi', 'DuyguFiltreleri', { secili: 'shame', sec: (kod) => secimler.push(kod) });
@@ -14,6 +103,34 @@ test('Yedi aktif duygu filtrede görünür; eski kategori gösterilmez ve seçim
   assert.equal(nodes(tree, (n) => n.type === 'Pressable').length, 9);
   assert.equal(dugme(tree, 'Utanç').props.accessibilityState.selected, true);
   dugme(tree, 'Tiksinti').props.onPress(); assert.deepEqual(secimler, ['disgust']);
+});
+
+test('Duygu karakterleri standart emoji yerine gerçek PNG assetlerini kullanır', () => {
+  const h = uiOrtami();
+  for (const kod of ['anger', 'shame', 'joy', 'disgust', 'sadness', 'surprise', 'fear', 'alexithymia']) {
+    const tree = h.mount('components/ui/DuyguKarakteri', 'DuyguKarakteri', { kod, boyut: 48 });
+    const image = nodes(tree, node => node.props?.accessibilityRole === 'image')[0];
+    assert.ok(image, kod);
+    assert.match(image.props.accessibilityLabel, /karakteri$/);
+    const asset = nodes(tree, node => node.type === 'Image')[0];
+    assert.ok(asset, kod);
+    assert.equal(asset.props.resizeMode, 'contain');
+    assert.ok(asset.props.source, kod);
+  }
+});
+
+test('Sekiz duygu karakteri kendi animasyon profiline eşlenir', () => {
+  const mod = uiOrtami().yukle('components/ui/duyguAnimasyonlari');
+  const harita = mod.DUYGU_ANIMASYONLARI;
+  const beklenen = {
+    anger: 'salla', shame: 'cekingen', joy: 'zipla', disgust: 'geriCekil',
+    sadness: 'uzul', surprise: 'saskin', fear: 'titret', alexithymia: 'nefes',
+  };
+  for (const [kod, profil] of Object.entries(beklenen)) assert.equal(harita[kod], profil);
+  for (const kod of Object.keys(beklenen)) {
+    const yerlesim = mod.DUYGU_BASARI_YERLESIMLERI[kod];
+    assert.ok(yerlesim.karakterBoyut >= 200 && yerlesim.karakterTop >= 30, kod);
+  }
 });
 
 test('Eski ana sayfa Galeri yönlendirmesidir; ayrı ekran göstermez', () => {
@@ -53,7 +170,8 @@ test('Duygu düzenleyici yalnızca UI state değiştirir; kayıt devre dışıd�
 test('Anı detayı gerçek servis sonucunun duygu badge alanını gösterir', async () => {
   const h = uiOrtami(); h.mount('src/app/ani/[id]', 'AniEkrani', { kullaniciId: 'user-a', id: 'ani-a' });
   await bekle(); const tree = h.render();
-  assert.match(metin(tree), /Bir anı/); assert.match(metin(tree), /😊 Neşe/);
+  assert.match(metin(tree), /Bir anı/); assert.match(metin(tree), /Neşe/);
+  assert.ok(nodes(tree, n => n.props?.accessibilityLabel === 'Neşe karakteri').length >= 1);
   assert.ok(dugme(tree, 'Düzenle')); assert.equal(dugme(tree, 'Sil · Yakında').props.disabled, true);
   assert.doesNotMatch(metin(tree), /Duygu küresi|Bağlı küreye git/);
 });
@@ -65,7 +183,18 @@ test('Profil gerçek hesap bilgisini ve sayaçlarını gösterir; menüler sahte
   assert.match(metin(tree), /12 Toplam Anı/); assert.match(metin(tree), /2 Bu Ay/);
   assert.doesNotMatch(metin(tree), /Duygu Kategorisi|anı tarihi bu ay içinde/);
   assert.ok(dugme(tree, 'Profil fotoğrafını değiştir'));
-  assert.ok(dugme(tree, 'Çıkış Yap')); assert.match(metin(tree), /Ana Küre Bağlantısı Yakında/);
+  assert.ok(dugme(tree, 'Çıkış Yap')); assert.match(metin(tree), /Küre Bağlantısı/); assert.match(metin(tree), /Bağlı değil/);
+});
+
+test('Hesap silme servisi yalnızca backend DELETE sözleşmesini ve açık onayı yollar', async () => {
+  const calls = [];
+  const h = uiOrtami({ 'services/apiClient': { apiIstegi: async (...args) => { calls.push(args); return { deleted: true }; } } });
+  const { hesabimiSil } = h.yukle('services/accountService');
+  assert.deepEqual(await hesabimiSil('HESABIMI SİL'), { deleted: true });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], '/v1/me');
+  assert.equal(calls[0][1].yontem, 'DELETE');
+  assert.equal(calls[0][1].govde.confirmation, 'HESABIMI SİL');
 });
 
 test('Giriş ve kayıt render olur; şifre tekrarı eşleşmeden Auth çağrılmaz', async () => {
@@ -76,7 +205,7 @@ test('Giriş ve kayıt render olur; şifre tekrarı eşleşmeden Auth çağrılm
   tree = h.render(); dugme(tree, 'Kayıt Ol').props.onPress(); await bekle(); tree = h.render();
   assert.match(metin(tree), /Şifreler eşleşmiyor/); assert.equal(kayit, 0);
   const giris = uiOrtami().mount('components/AuthFormu', 'AuthFormu');
-  assert.match(metin(giris), /Hoş geldin/); assert.ok(dugme(giris, 'Giriş Yap')); assert.equal(dugme(giris, 'Şifre Tekrar'), undefined);
+  assert.doesNotMatch(metin(giris), /Hoş geldin/); assert.ok(dugme(giris, 'Giriş Yap')); assert.equal(dugme(giris, 'Şifre Tekrar'), undefined);
 });
 
 function servisOrtami({ hata = false, imzaHatasi = false, sayi = 2, fotografAdedi = 1 } = {}) {
@@ -205,4 +334,96 @@ test('Çoklu fotoğraf sayfalamasında sonraki anı offseti kullanılır, aynı 
   });
   h.mount('test-foto-hook');await bekle();h.render();await snapshot.dahaFazla();h.render();
   assert.deepEqual(istekler,[[0,true],[1,true]]);assert.equal(snapshot.veri.anilar.length,4);h.unmount();
+});
+
+test('Destek formu hata, çift tıklama, taslak ve SMTP onayını yönetir', async () => {
+  let finish;
+  const calls=[];
+  const h=uiOrtami({'services/apiClient':{ApiHatasi:class extends Error {},apiIstegi:(path,opts)=>{
+    calls.push({path,opts});return new Promise(resolve=>{finish=resolve;});
+  }}});
+  h.mount('src/app/profil');
+  const control=label=>nodes(h.render(),n=>n.type==='Pressable' && (n.props.accessibilityLabel===label||metin(n).trim()===label))[0];
+  const input=()=>nodes(h.render(),n=>n.props?.placeholder==='Mesajınızı buraya yazın...')[0];
+  control('Yardım ve Destek').props.onPress();
+  control('Gönder').props.onPress();
+  assert.match(metin(h.render()),/Önce bir konu seç/);
+  assert.equal(control('Soru'),undefined);
+  control('Konu seçiniz').props.onPress();
+  control('Soru').props.onPress();
+  control('Gönder').props.onPress();
+  assert.equal(calls.length,0);
+  input().props.onChangeText('  Deneme iletisi  ');
+  const press=control('Gönder').props.onPress;
+  press();press();
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].path,'/v1/support/feedback');
+  assert.equal(calls[0].opts.yontem,'POST');
+  assert.equal(calls[0].opts.govde.message,'Deneme iletisi');
+  assert.equal(control('Gönder').props.disabled,true);
+  finish({sent:false});await bekle();
+  assert.match(metin(h.render()),/Gönderim doğrulanamadı/);
+  assert.equal(input().props.value,'  Deneme iletisi  ');
+  assert.equal(control('Soru').props.accessibilityState.expanded,false);
+  assert.equal(control('Tamam'),undefined);
+  control('Gönder').props.onPress();finish({sent:true});await bekle();
+  assert.match(metin(h.render()),/Sorunuz iletildi!/);
+  assert.doesNotMatch(metin(h.render()),/Mesajınız başarıyla gönderildi/);
+  assert.equal(input(),undefined);
+  control('Tamam').props.onPress();
+  assert.doesNotMatch(metin(h.render()),/Sorunuz iletildi!/);
+  control('Yardım ve Destek').props.onPress();
+  assert.equal(input().props.value,'');
+});
+
+test('Destek açılır kutusu her konu için doğru API değerini ve onay metnini kullanır', async () => {
+  const calls = [];
+  const h = uiOrtami({'services/apiClient': {
+    ApiHatasi: class extends Error {},
+    apiIstegi: async (path, opts) => { calls.push([path, opts.govde.category]); return {sent:true}; },
+  }});
+  h.mount('src/app/profil');
+  const control = label => nodes(h.render(), n => n.type === 'Pressable' &&
+    (n.props.accessibilityLabel === label || metin(n).trim() === label))[0];
+  const expected = {
+  "Öneri": [
+    "Öneriniz iletildi!",
+    "Öneriniz için teşekkür ederiz. Ekibimiz en kısa sürede değerlendirecektir."
+  ],
+  "Şikâyet": [
+    "Şikâyetiniz iletildi!",
+    "Şikâyetiniz ekibimize ulaştı. En kısa sürede incelenecektir."
+  ],
+  "Tavsiye": [
+    "Tavsiyeniz iletildi!",
+    "Değerli tavsiyeniz için teşekkür ederiz. Görüşleriniz bizim için önemli."
+  ],
+  "Teknik sorun": [
+    "Bildiriminiz iletildi!",
+    "Bildirdiğiniz teknik sorun ekibimize ulaştı. En kısa sürede incelenecektir."
+  ],
+  "Soru": [
+    "Sorunuz iletildi!",
+    "Sorunuz ekibimize ulaştı. En kısa sürede size geri dönüş yapılacaktır."
+  ],
+  "Diğer": [
+    "Mesajınız iletildi!",
+    "Mesajınız için teşekkür ederiz. Ekibimiz en kısa sürede değerlendirecektir."
+  ]
+};
+  for (const [topic, [title, description]] of Object.entries(expected)) {
+    control('Yardım ve Destek').props.onPress();
+    assert.ok(metin(h.render()).includes("Mesajınız ve size geri dönüş yapabilmemiz için gerekli hesap bilgileriniz destek ekibimize iletilir. Şifreniz ve fotoğraflarınız paylaşılmaz."));
+    control('Konu seçiniz').props.onPress();
+    assert.equal(nodes(h.render(), n => n.props?.accessibilityRole === 'radio').length, 6);
+    control(topic).props.onPress();
+    assert.equal(nodes(h.render(), n => n.props?.accessibilityRole === 'radio').length, 0);
+    nodes(h.render(), n => n.props?.placeholder === 'Mesajınızı buraya yazın...')[0].props.onChangeText('Deneme mesajı');
+    control('Gönder').props.onPress();
+    await bekle();
+    assert.deepEqual(calls.at(-1), ['/v1/support/feedback', topic]);
+    assert.ok(metin(h.render()).includes(title));
+    assert.ok(metin(h.render()).includes(description));
+    control('Tamam').props.onPress();
+  }
 });
